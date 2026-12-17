@@ -101,6 +101,15 @@ public final class VideoBackgroundAssetStore: @unchecked Sendable {
         return NSImage(cgImage: cg, size: NSSize(width: 320, height: 180))
     }
 
+    public func cachedPresetThumbnailNSImage(for preset: VideoBackgroundPreset) -> NSImage? {
+        let key = "\(preset.rawValue)-320x180"
+        lock.lock()
+        let cached = presetImageCache[key]
+        lock.unlock()
+        guard let cached else { return nil }
+        return NSImage(cgImage: cached, size: NSSize(width: 320, height: 180))
+    }
+
     public func customThumbnailNSImage(for item: CustomBackgroundItem) -> NSImage? {
         guard let cg = customCGImage(for: item, size: CGSize(width: 320, height: 180)) else { return nil }
         return NSImage(cgImage: cg, size: NSSize(width: 320, height: 180))
@@ -198,160 +207,12 @@ public final class VideoBackgroundAssetStore: @unchecked Sendable {
     // MARK: - Procedural Designer Studio Scenes
 
     private func renderPreset(_ preset: VideoBackgroundPreset, width: Int, height: Int) -> CGImage? {
-        let cs = CGColorSpaceCreateDeviceRGB()
-        guard let ctx = CGContext(
-            data: nil,
+        VideoBackgroundSceneRenderer.render(
+            preset: preset,
             width: width,
             height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: cs,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            return nil
-        }
-
-        let w = CGFloat(width)
-        let h = CGFloat(height)
-        let rect = CGRect(x: 0, y: 0, width: w, height: h)
-
-        func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1.0) -> CGColor {
-            CGColor(colorSpace: cs, components: [r, g, b, a])!
-        }
-
-        func drawLinearGradient(_ colors: [CGColor], start: CGPoint, end: CGPoint) {
-            guard let grad = CGGradient(colorsSpace: cs, colors: colors as CFArray, locations: nil) else { return }
-            ctx.drawLinearGradient(grad, start: start, end: end, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-        }
-
-        func drawRadialGlow(center: CGPoint, radius: CGFloat, inner: CGColor, outer: CGColor) {
-            guard let grad = CGGradient(colorsSpace: cs, colors: [inner, outer] as CFArray, locations: [0, 1]) else { return }
-            ctx.drawRadialGradient(
-                grad,
-                startCenter: center,
-                startRadius: 0,
-                endCenter: center,
-                endRadius: radius,
-                options: [.drawsAfterEndLocation]
-            )
-        }
-
-        func drawSoftBokeh(cx: CGFloat, cy: CGFloat, r: CGFloat, tint: CGColor) {
-            drawRadialGlow(center: CGPoint(x: w * cx, y: h * cy), radius: min(w, h) * r, inner: tint, outer: color(0, 0, 0, 0))
-        }
-
-        switch preset {
-        case .warmStudio:
-            // Sunlit architectural sand wall with warm golden daylight shafts
-            drawLinearGradient(
-                [color(0.93, 0.88, 0.81), color(0.84, 0.76, 0.67), color(0.69, 0.60, 0.52)],
-                start: CGPoint(x: 0, y: h),
-                end: CGPoint(x: w, y: 0)
-            )
-            // Subtle architectural panel lines (out-of-focus depth)
-            ctx.setFillColor(color(0.98, 0.95, 0.90, 0.22))
-            ctx.fill(CGRect(x: w * 0.06, y: h * 0.14, width: w * 0.26, height: h * 0.76))
-            ctx.setFillColor(color(0.45, 0.36, 0.28, 0.10))
-            ctx.fill(CGRect(x: w * 0.68, y: 0, width: w * 0.32, height: h))
-
-            // Diagonal sunlit window beams
-            ctx.saveGState()
-            ctx.translateBy(x: w * 0.18, y: h * 0.95)
-            ctx.rotate(by: -0.42)
-            for idx in 0..<4 {
-                ctx.setFillColor(color(1.0, 0.95, 0.82, 0.13))
-                ctx.fill(CGRect(x: CGFloat(idx) * w * 0.14, y: -h * 1.2, width: w * 0.075, height: h * 1.4))
-            }
-            ctx.restoreGState()
-
-            drawSoftBokeh(cx: 0.22, cy: 0.78, r: 0.55, tint: color(1.0, 0.91, 0.74, 0.42))
-            drawSoftBokeh(cx: 0.82, cy: 0.32, r: 0.45, tint: color(0.96, 0.78, 0.56, 0.24))
-
-        case .modernOffice:
-            // Sleek out-of-focus studio office with cool architectural glass & warm lamp accents
-            drawLinearGradient(
-                [color(0.16, 0.20, 0.27), color(0.24, 0.29, 0.37), color(0.15, 0.18, 0.24)],
-                start: CGPoint(x: 0, y: h),
-                end: CGPoint(x: w, y: 0)
-            )
-            // Soft glass partition panels
-            ctx.setFillColor(color(0.75, 0.84, 0.96, 0.11))
-            ctx.fill(CGRect(x: w * 0.05, y: h * 0.18, width: w * 0.24, height: h * 0.78))
-            ctx.fill(CGRect(x: w * 0.31, y: h * 0.18, width: w * 0.30, height: h * 0.78))
-            ctx.fill(CGRect(x: w * 0.63, y: h * 0.18, width: w * 0.32, height: h * 0.78))
-
-            // Blurred architectural desk/horizon band
-            drawLinearGradient(
-                [color(0.12, 0.14, 0.18, 0.65), color(0.12, 0.14, 0.18, 0.0)],
-                start: CGPoint(x: 0, y: 0),
-                end: CGPoint(x: 0, y: h * 0.28)
-            )
-
-            // Warm pendant light bokeh orbs
-            drawSoftBokeh(cx: 0.20, cy: 0.82, r: 0.34, tint: color(1.0, 0.84, 0.60, 0.36))
-            drawSoftBokeh(cx: 0.76, cy: 0.76, r: 0.38, tint: color(0.98, 0.79, 0.52, 0.30))
-            drawSoftBokeh(cx: 0.50, cy: 0.52, r: 0.50, tint: color(0.55, 0.72, 0.98, 0.18))
-
-        case .nordicLoft:
-            // Bright airy Scandinavian studio minimalism
-            drawLinearGradient(
-                [color(0.92, 0.95, 0.98), color(0.84, 0.89, 0.94), color(0.76, 0.82, 0.89)],
-                start: CGPoint(x: 0, y: h),
-                end: CGPoint(x: w, y: 0)
-            )
-            // Soft matte architectural arch/wall planes
-            ctx.setFillColor(color(1.0, 1.0, 1.0, 0.34))
-            ctx.fillEllipse(in: CGRect(x: w * 0.08, y: h * 0.12, width: w * 0.36, height: h * 0.95))
-            ctx.setFillColor(color(0.54, 0.64, 0.76, 0.12))
-            ctx.fill(CGRect(x: w * 0.62, y: 0, width: w * 0.38, height: h))
-
-            drawSoftBokeh(cx: 0.24, cy: 0.84, r: 0.60, tint: color(1.0, 1.0, 1.0, 0.55))
-            drawSoftBokeh(cx: 0.82, cy: 0.25, r: 0.42, tint: color(0.68, 0.82, 0.96, 0.28))
-
-        case .midnightAurora:
-            // Teamora brand signature dark obsidian + luminous indigo/violet/cyan aurora
-            drawLinearGradient(
-                [color(0.06, 0.07, 0.14), color(0.10, 0.11, 0.22), color(0.05, 0.06, 0.11)],
-                start: CGPoint(x: 0, y: h),
-                end: CGPoint(x: w, y: 0)
-            )
-            drawSoftBokeh(cx: 0.20, cy: 0.78, r: 0.58, tint: color(0.36, 0.36, 0.95, 0.52))
-            drawSoftBokeh(cx: 0.78, cy: 0.72, r: 0.55, tint: color(0.55, 0.32, 0.92, 0.44))
-            drawSoftBokeh(cx: 0.52, cy: 0.24, r: 0.46, tint: color(0.12, 0.70, 0.86, 0.30))
-            drawSoftBokeh(cx: 0.86, cy: 0.20, r: 0.35, tint: color(0.28, 0.45, 0.96, 0.25))
-
-        case .emeraldCanopy:
-            // Serene botanical sage & sunlit forest bokeh
-            drawLinearGradient(
-                [color(0.09, 0.19, 0.16), color(0.16, 0.31, 0.25), color(0.08, 0.15, 0.13)],
-                start: CGPoint(x: 0, y: h),
-                end: CGPoint(x: w, y: 0)
-            )
-            drawSoftBokeh(cx: 0.22, cy: 0.80, r: 0.50, tint: color(0.56, 0.84, 0.64, 0.34))
-            drawSoftBokeh(cx: 0.76, cy: 0.74, r: 0.48, tint: color(0.84, 0.94, 0.72, 0.26))
-            drawSoftBokeh(cx: 0.50, cy: 0.38, r: 0.52, tint: color(0.24, 0.62, 0.48, 0.28))
-            drawSoftBokeh(cx: 0.14, cy: 0.30, r: 0.30, tint: color(0.75, 0.92, 0.78, 0.18))
-            drawSoftBokeh(cx: 0.88, cy: 0.36, r: 0.32, tint: color(0.45, 0.78, 0.62, 0.20))
-
-        case .cleanCharcoal:
-            // Executive neutral dark studio key-light backdrop
-            drawLinearGradient(
-                [color(0.15, 0.16, 0.19), color(0.11, 0.12, 0.14)],
-                start: CGPoint(x: 0, y: h),
-                end: CGPoint(x: 0, y: 0)
-            )
-            drawSoftBokeh(cx: 0.50, cy: 0.56, r: 0.68, tint: color(0.32, 0.34, 0.40, 0.42))
-        }
-
-        // Subtle soft depth blur via CoreImage so architectural elements look genuinely optical (out of focus)
-        guard let rawCG = ctx.makeImage() else { return nil }
-        let ci = CIImage(cgImage: rawCG)
-        let blurRadius: Double = (preset == .cleanCharcoal) ? 6.0 : 18.0
-        let blurred = ci
-            .clampedToExtent()
-            .applyingGaussianBlur(sigma: blurRadius)
-            .cropped(to: rect)
-        return ciContext.createCGImage(blurred, from: rect) ?? rawCG
+            ciContext: ciContext
+        )
     }
 
     private func aspectFill(_ image: CIImage, to target: CGSize) -> CIImage {

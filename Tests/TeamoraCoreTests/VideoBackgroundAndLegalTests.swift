@@ -109,6 +109,41 @@ final class VideoBackgroundAndLegalTests: XCTestCase {
         XCTAssertTrue(update.contains("\"version\":4"))
     }
 
+    func testPresetCategoriesAndCatalogCompleteness() throws {
+        XCTAssertEqual(VideoBackgroundPreset.allCases.count, 20)
+        XCTAssertEqual(VideoBackgroundPreset.presets(in: nil).count, 20)
+
+        var categorizedCount = 0
+        for category in VideoBackgroundCategory.allCases {
+            let items = VideoBackgroundPreset.presets(in: category)
+            XCTAssertFalse(items.isEmpty, "Category \(category.rawValue) should contain presets")
+            XCTAssertFalse(category.displayName.isEmpty)
+            XCTAssertFalse(category.symbolName.isEmpty)
+            for preset in items {
+                XCTAssertEqual(preset.category, category)
+                XCTAssertFalse(preset.displayName.isEmpty)
+                XCTAssertFalse(preset.subtitle.isEmpty)
+            }
+            categorizedCount += items.count
+        }
+        XCTAssertEqual(categorizedCount, VideoBackgroundPreset.allCases.count)
+
+        // Verify new showcase presets encode & decode cleanly
+        let sampleNewPresets: [VideoBackgroundPreset] = [
+            .walnutAcoustic, .podcastNeonStudio, .marbleGallery,
+            .manhattanPenthouse, .tokyoCyberNeon, .parisGoldenHour,
+            .solarAurora, .deepSpaceNebula, .sunsetLagoon, .sakuraBreeze,
+            .liquidIridescent, .frostedGlass, .obsidianGold, .retroSynthwave
+        ]
+        for preset in sampleNewPresets {
+            let cfg = VideoBackgroundConfig(mode: .preset, preset: preset)
+            let data = try JSONEncoder().encode(cfg)
+            let decoded = try JSONDecoder().decode(VideoBackgroundConfig.self, from: data)
+            XCTAssertEqual(decoded.preset, preset)
+            XCTAssertEqual(decoded.summaryLabel, preset.displayName)
+        }
+    }
+
     func testLegalDisclaimerStatesNonAffiliationWithMicrosoft() {
         let combined = [
             TeamoraLegalNotice.shortNotice,

@@ -19,37 +19,132 @@ public enum VideoBackgroundMode: String, Codable, Equatable, CaseIterable, Ident
     }
 }
 
-/// Built-in designer virtual background scenes rendered natively via CoreGraphics/CoreImage.
-public enum VideoBackgroundPreset: String, Codable, Equatable, CaseIterable, Identifiable, Sendable {
-    case warmStudio
-    case modernOffice
-    case nordicLoft
-    case midnightAurora
-    case emeraldCanopy
-    case cleanCharcoal
+/// Curated visual categories for built-in virtual background scenes.
+public enum VideoBackgroundCategory: String, Codable, Equatable, CaseIterable, Identifiable, Sendable {
+    case studio
+    case city
+    case nature
+    case abstract
 
     public var id: String { rawValue }
 
     public var displayName: String {
         switch self {
+        case .studio: return "Studio"
+        case .city: return "City & Golden"
+        case .nature: return "Nature & Cosmic"
+        case .abstract: return "Abstract & Glow"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .studio: return "lamp.desk.fill"
+        case .city: return "building.2.fill"
+        case .nature: return "sparkles"
+        case .abstract: return "wand.and.stars"
+        }
+    }
+}
+
+/// Built-in designer virtual background scenes rendered natively via CoreGraphics/CoreImage.
+public enum VideoBackgroundPreset: String, Codable, Equatable, CaseIterable, Identifiable, Sendable {
+    // Showcase / Studio & Architectural
+    case walnutAcoustic
+    case podcastNeonStudio
+    case marbleGallery
+    case warmStudio
+    case modernOffice
+    case nordicLoft
+    case cleanCharcoal
+
+    // City & Golden Hour
+    case manhattanPenthouse
+    case tokyoCyberNeon
+    case parisGoldenHour
+
+    // Nature & Cosmic
+    case solarAurora
+    case deepSpaceNebula
+    case sunsetLagoon
+    case sakuraBreeze
+    case midnightAurora
+    case emeraldCanopy
+
+    // Abstract, Liquid Glass & Luxury Glow
+    case liquidIridescent
+    case frostedGlass
+    case obsidianGold
+    case retroSynthwave
+
+    public var id: String { rawValue }
+
+    public var category: VideoBackgroundCategory {
+        switch self {
+        case .walnutAcoustic, .podcastNeonStudio, .marbleGallery, .warmStudio, .modernOffice, .nordicLoft, .cleanCharcoal:
+            return .studio
+        case .manhattanPenthouse, .tokyoCyberNeon, .parisGoldenHour:
+            return .city
+        case .solarAurora, .deepSpaceNebula, .sunsetLagoon, .sakuraBreeze, .midnightAurora, .emeraldCanopy:
+            return .nature
+        case .liquidIridescent, .frostedGlass, .obsidianGold, .retroSynthwave:
+            return .abstract
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .walnutAcoustic: return "Walnut Slat Studio"
+        case .podcastNeonStudio: return "Creator Neon Studio"
+        case .marbleGallery: return "Marble & Brass Atelier"
         case .warmStudio: return "Warm Studio"
         case .modernOffice: return "Modern Office"
         case .nordicLoft: return "Nordic Loft"
+        case .cleanCharcoal: return "Clean Charcoal"
+        case .manhattanPenthouse: return "Skyline Penthouse"
+        case .tokyoCyberNeon: return "Tokyo After Rain"
+        case .parisGoldenHour: return "Golden Terrace"
+        case .solarAurora: return "Northern Lights"
+        case .deepSpaceNebula: return "Cosmic Nebula"
+        case .sunsetLagoon: return "Tropical Sunset"
+        case .sakuraBreeze: return "Kyoto Blossom"
         case .midnightAurora: return "Midnight Aurora"
         case .emeraldCanopy: return "Emerald Canopy"
-        case .cleanCharcoal: return "Clean Charcoal"
+        case .liquidIridescent: return "Liquid Prism"
+        case .frostedGlass: return "Frosted Glass"
+        case .obsidianGold: return "Obsidian & Gold"
+        case .retroSynthwave: return "Retro Synthwave"
         }
     }
 
     public var subtitle: String {
         switch self {
+        case .walnutAcoustic: return "Fluted walnut wood slats & warm LED cove glow"
+        case .podcastNeonStudio: return "Dark acoustic studio with cyan & magenta light tubes"
+        case .marbleGallery: return "Travertine arches, brushed champagne gold & soft light"
         case .warmStudio: return "Sunlit architectural plaster & warm glow"
         case .modernOffice: return "Minimal studio depth with soft glass bokeh"
         case .nordicLoft: return "Calm cool daylight & airy studio tones"
+        case .cleanCharcoal: return "Neutral executive studio backdrop"
+        case .manhattanPenthouse: return "Twilight floor-to-ceiling glass & skyline bokeh"
+        case .tokyoCyberNeon: return "Electric neon bokeh, cyan mist & midnight magenta"
+        case .parisGoldenHour: return "Amber sunset glow, warm haze & cinematic lens flare"
+        case .solarAurora: return "Emerald & violet aurora curtains over alpine peaks"
+        case .deepSpaceNebula: return "Luminous sapphire, coral & gold stardust clouds"
+        case .sunsetLagoon: return "Coral-tangerine twilight over shimmering calm water"
+        case .sakuraBreeze: return "Dreamy pastel sakura petals & soft spring sunlight"
         case .midnightAurora: return "Deep obsidian with indigo-violet aurora"
         case .emeraldCanopy: return "Soft botanical sage & sunlit greenery"
-        case .cleanCharcoal: return "Neutral executive studio backdrop"
+        case .liquidIridescent: return "Glossy iridescent silk waves in cobalt, rose & pearl"
+        case .frostedGlass: return "Luminous refractive glass panels & pastel caustics"
+        case .obsidianGold: return "Sculpted liquid gold ribbons on matte obsidian velvet"
+        case .retroSynthwave: return "Glowing sunset orb, neon grid & starlit twilight"
         }
+    }
+
+    public static func presets(in category: VideoBackgroundCategory?) -> [VideoBackgroundPreset] {
+        guard let category else { return allCases }
+        return allCases.filter { $0.category == category }
     }
 }
 

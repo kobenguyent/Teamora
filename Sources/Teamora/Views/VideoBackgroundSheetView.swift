@@ -11,6 +11,8 @@ struct VideoBackgroundSheetView: View {
     @StateObject private var previewController: VideoBackgroundPreviewController
     @State private var previewEnabled: Bool = true
     @State private var importError: String? = nil
+    @State private var selectedCategory: VideoBackgroundCategory? = nil
+    @State private var presetThumbnails: [VideoBackgroundPreset: NSImage] = [:]
 
     init(engine: VideoBackgroundEngine) {
         _previewController = StateObject(wrappedValue: VideoBackgroundPreviewController(engine: engine))
@@ -41,11 +43,12 @@ struct VideoBackgroundSheetView: View {
 
             footerBar
         }
-        .frame(width: 700, height: 690)
+        .frame(width: 740, height: 720)
         .onAppear {
             if previewEnabled {
                 previewController.start()
             }
+            loadPresetThumbnailsIfNeeded()
         }
         .onDisappear {
             previewController.stop()
@@ -269,24 +272,89 @@ struct VideoBackgroundSheetView: View {
 
     // MARK: - Built-In Studio Presets
 
+    private var filteredPresets: [VideoBackgroundPreset] {
+        VideoBackgroundPreset.presets(in: selectedCategory)
+    }
+
     private var studioPresetsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Studio Scenes")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .textCase(.uppercase)
+            HStack(spacing: 8) {
+                Text("Designer Scenes")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                Text("\(filteredPresets.count)")
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(Color.secondary.opacity(0.14)))
+                Spacer()
+            }
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 10)], spacing: 10) {
-                ForEach(VideoBackgroundPreset.allCases) { preset in
+            // Category filter pills
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    CategoryFilterPill(
+                        title: "All",
+                        symbol: "square.grid.2x2.fill",
+                        count: VideoBackgroundPreset.allCases.count,
+                        isSelected: selectedCategory == nil
+                    ) {
+                        selectedCategory = nil
+                    }
+
+                    ForEach(VideoBackgroundCategory.allCases) { category in
+                        CategoryFilterPill(
+                            title: category.displayName,
+                            symbol: category.symbolName,
+                            count: VideoBackgroundPreset.presets(in: category).count,
+                            isSelected: selectedCategory == category
+                        ) {
+                            selectedCategory = category
+                        }
+                    }
+                }
+                .padding(.vertical, 1)
+            }
+
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 195, maximum: 245), spacing: 12)], spacing: 12) {
+                ForEach(filteredPresets) { preset in
                     let isSelected = (config.mode == .preset && config.preset == preset)
                     PresetThumbnailCard(
                         title: preset.displayName,
                         subtitle: preset.subtitle,
-                        image: appState.videoBackgroundEngine.assetStore.presetThumbnailNSImage(for: preset),
+                        image: presetThumbnails[preset] ?? appState.videoBackgroundEngine.assetStore.cachedPresetThumbnailNSImage(for: preset),
                         isSelected: isSelected
                     ) {
                         appState.setVideoBackgroundPreset(preset)
                     }
+                }
+            }
+        }
+    }
+
+    private func loadPresetThumbnailsIfNeeded() {
+        let store = appState.videoBackgroundEngine.assetStore
+        var initial: [VideoBackgroundPreset: NSImage] = [:]
+        var missing: [VideoBackgroundPreset] = []
+        for preset in VideoBackgroundPreset.allCases {
+            if let cached = store.cachedPresetThumbnailNSImage(for: preset) {
+                initial[preset] = cached
+            } else {
+                missing.append(preset)
+            }
+        }
+        if !initial.isEmpty {
+            presetThumbnails.merge(initial) { _, new in new }
+        }
+        guard !missing.isEmpty else { return }
+
+        Task.detached(priority: .userInitiated) {
+            for preset in missing {
+                guard let cg = store.presetCGImage(for: preset, size: CGSize(width: 320, height: 180)) else { continue }
+                await MainActor.run {
+                    presetThumbnails[preset] = NSImage(cgImage: cg, size: NSSize(width: 320, height: 180))
                 }
             }
         }
@@ -537,7 +605,7 @@ private struct PresetThumbnailCard: View {
                                 .aspectRatio(16 / 9, contentMode: .fill)
                         }
                     }
-                    .frame(height: 88)
+                    .frame(height: 102)
                     .clipped()
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
 
@@ -592,5 +660,35 @@ private struct PresetThumbnailCard: View {
         .onHover { hovering in
             isHovered = hovering
         }
+    }
+}
+
+private struct CategoryFilterPill: View {
+    let title: String
+    let symbol: String
+    let count: Int
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                Text("\(count)")
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .opacity(isSelected ? 0.85 : 0.65)
+            }
+            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                Capsule()
+                    .fill(isSelected ? TeamoraTheme.brandPrimary : Color.secondary.opacity(0.11))
+            )
+        }
+        .buttonStyle(.plain)
     }
 }
