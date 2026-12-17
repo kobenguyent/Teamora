@@ -93,24 +93,39 @@ public enum TeamsBridgeScript {
             } catch (_) {}
           };
 
-          // 1. Bridge Web Notification API -> Native macOS Notification Center
+          // 1. Bridge Web Notification API + Permissions + ServiceWorkerRegistration -> Native macOS Notification Center
           try {
             const NativeNotification = function(title, options) {
               const opts = options || {};
               this.title = String(title || 'Microsoft Teams');
               this.body = String(opts.body || '');
               this.tag = opts.tag ? String(opts.tag) : '';
+              this.data = opts.data !== undefined ? opts.data : null;
+              this.icon = opts.icon ? String(opts.icon) : '';
+              this.silent = Boolean(opts.silent);
+              this.dir = opts.dir ? String(opts.dir) : 'auto';
+              this.lang = opts.lang ? String(opts.lang) : '';
+              this.renotify = Boolean(opts.renotify);
+              this.requireInteraction = Boolean(opts.requireInteraction);
+              this.timestamp = typeof opts.timestamp === 'number' ? opts.timestamp : Date.now();
               this.onclick = null;
               this.onclose = null;
               this.onshow = null;
               this.onerror = null;
+              this.__listeners = Object.create(null);
               post({
                 type: 'notification',
                 title: this.title,
                 body: this.body,
                 tag: this.tag
               });
-              setTimeout(() => { if (typeof this.onshow === 'function') this.onshow(); }, 10);
+              setTimeout(() => {
+                try {
+                  this.dispatchEvent(new Event('show'));
+                } catch (_) {
+                  if (typeof this.onshow === 'function') { try { this.onshow(); } catch (_) {} }
+                }
+              }, 10);
             };
             NativeNotification.permission = 'granted';
             NativeNotification.maxActions = 2;
@@ -118,14 +133,71 @@ public enum TeamsBridgeScript {
               if (typeof cb === 'function') { try { cb('granted'); } catch (_) {} }
               return Promise.resolve('granted');
             };
+            NativeNotification.prototype.addEventListener = function(type, listener) {
+              if (typeof listener !== 'function') return;
+              const list = this.__listeners[type] || (this.__listeners[type] = []);
+              if (list.indexOf(listener) === -1) list.push(listener);
+            };
+            NativeNotification.prototype.removeEventListener = function(type, listener) {
+              const list = this.__listeners[type];
+              if (!list) return;
+              const idx = list.indexOf(listener);
+              if (idx !== -1) list.splice(idx, 1);
+            };
+            NativeNotification.prototype.dispatchEvent = function(event) {
+              if (!event || !event.type) return true;
+              const handler = this['on' + event.type];
+              if (typeof handler === 'function') {
+                try { handler.call(this, event); } catch (_) {}
+              }
+              const list = this.__listeners[event.type];
+              if (list) {
+                list.slice().forEach((fn) => {
+                  try { fn.call(this, event); } catch (_) {}
+                });
+              }
+              return true;
+            };
             NativeNotification.prototype.close = function() {
-              if (typeof this.onclose === 'function') { try { this.onclose(); } catch (_) {} }
+              try {
+                this.dispatchEvent(new Event('close'));
+              } catch (_) {
+                if (typeof this.onclose === 'function') { try { this.onclose(); } catch (_) {} }
+              }
             };
             Object.defineProperty(window, 'Notification', {
               value: NativeNotification,
               writable: true,
               configurable: true
             });
+
+            // Bridge navigator.permissions.query({ name: 'notifications' }) -> 'granted'
+            if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+              const originalQuery = navigator.permissions.query.bind(navigator.permissions);
+              navigator.permissions.query = function(descriptor) {
+                if (descriptor && descriptor.name === 'notifications') {
+                  return Promise.resolve({
+                    name: 'notifications',
+                    state: 'granted',
+                    onchange: null,
+                    addEventListener: function() {},
+                    removeEventListener: function() {},
+                    dispatchEvent: function() { return false; }
+                  });
+                }
+                return originalQuery(descriptor);
+              };
+            }
+
+            // Bridge ServiceWorkerRegistration.prototype.showNotification -> NativeNotification
+            if (typeof ServiceWorkerRegistration !== 'undefined' && ServiceWorkerRegistration.prototype) {
+              ServiceWorkerRegistration.prototype.showNotification = function(title, options) {
+                try {
+                  new NativeNotification(title, options);
+                } catch (_) {}
+                return Promise.resolve();
+              };
+            }
           } catch (_) {}
 
           // 2. Inject optional ergonomic CSS tweaks
@@ -142,7 +214,11 @@ public enum TeamsBridgeScript {
           if (document.head || document.documentElement) applyInitialCSS();
           document.addEventListener('DOMContentLoaded', applyInitialCSS);
 
-          // 3. Unread counter, call state & presence observer
+          // 3. Unread counter, call state & presence observer (top frame only so iframes never clobber unread count)
+          const isTopFrame = (() => {
+            try { return window === window.top; } catch (_) { return false; }
+          })();
+
           let lastUnread = -1;
           let lastCallKey = '';
           let lastTitle = '';
@@ -209,9 +285,40 @@ public enum TeamsBridgeScript {
             } catch (_) {}
           }
 
-          setInterval(pollState, 1800);
-          window.addEventListener('focus', pollState);
-          document.addEventListener('visibilitychange', pollState);
+          if (isTopFrame) {
+            setInterval(pollState, 1800);
+            window.addEventListener('focus', pollState);
+            document.addEventListener('visibilitychange', pollState);
+
+            // Immediately observe <title> mutations so unread updates fire even when WebKit throttles background intervals
+            const observeTitleElement = () => {
+              try {
+                const titleEl = document.querySelector('title');
+                if (titleEl && !titleEl.__teamoraObserved && typeof MutationObserver !== 'undefined') {
+                  titleEl.__teamoraObserved = true;
+                  new MutationObserver(pollState).observe(titleEl, {
+                    childList: true,
+                    characterData: true,
+                    subtree: true
+                  });
+                }
+              } catch (_) {}
+            };
+            if (typeof MutationObserver !== 'undefined') {
+              observeTitleElement();
+              const headTarget = document.head || document.documentElement;
+              if (headTarget) {
+                new MutationObserver(() => {
+                  observeTitleElement();
+                  pollState();
+                }).observe(headTarget, { childList: true });
+              }
+            }
+            document.addEventListener('DOMContentLoaded', () => {
+              observeTitleElement();
+              pollState();
+            });
+          }
 
           // 4. Optional Keep-Online gentle activity heartbeat (disabled by default)
           window.__teamoraKeepOnline = \(keepOnlineFlag);

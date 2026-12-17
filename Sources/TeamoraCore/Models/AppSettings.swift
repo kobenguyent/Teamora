@@ -63,6 +63,7 @@ public struct TeamoraSettings: Codable, Equatable, Sendable {
     public var closeWindowToMenuBar: Bool
     public var showDockBadge: Bool
     public var notificationSoundEnabled: Bool
+    public var fallbackNotificationOnUnreadIncrease: Bool
     public var quietHours: QuietHoursConfig
     public var keepAwakeDuringCalls: Bool
     public var openExternalLinksInDefaultBrowser: Bool
@@ -83,6 +84,7 @@ public struct TeamoraSettings: Codable, Equatable, Sendable {
         closeWindowToMenuBar: Bool = true,
         showDockBadge: Bool = true,
         notificationSoundEnabled: Bool = true,
+        fallbackNotificationOnUnreadIncrease: Bool = true,
         quietHours: QuietHoursConfig = QuietHoursConfig(),
         keepAwakeDuringCalls: Bool = true,
         openExternalLinksInDefaultBrowser: Bool = true,
@@ -102,6 +104,7 @@ public struct TeamoraSettings: Codable, Equatable, Sendable {
         self.closeWindowToMenuBar = closeWindowToMenuBar
         self.showDockBadge = showDockBadge
         self.notificationSoundEnabled = notificationSoundEnabled
+        self.fallbackNotificationOnUnreadIncrease = fallbackNotificationOnUnreadIncrease
         self.quietHours = quietHours
         self.keepAwakeDuringCalls = keepAwakeDuringCalls
         self.openExternalLinksInDefaultBrowser = openExternalLinksInDefaultBrowser
@@ -124,6 +127,7 @@ public struct TeamoraSettings: Codable, Equatable, Sendable {
         self.closeWindowToMenuBar = try c.decodeIfPresent(Bool.self, forKey: .closeWindowToMenuBar) ?? true
         self.showDockBadge = try c.decodeIfPresent(Bool.self, forKey: .showDockBadge) ?? true
         self.notificationSoundEnabled = try c.decodeIfPresent(Bool.self, forKey: .notificationSoundEnabled) ?? true
+        self.fallbackNotificationOnUnreadIncrease = try c.decodeIfPresent(Bool.self, forKey: .fallbackNotificationOnUnreadIncrease) ?? true
         self.quietHours = try c.decodeIfPresent(QuietHoursConfig.self, forKey: .quietHours) ?? QuietHoursConfig()
         self.keepAwakeDuringCalls = try c.decodeIfPresent(Bool.self, forKey: .keepAwakeDuringCalls) ?? true
         self.openExternalLinksInDefaultBrowser = try c.decodeIfPresent(Bool.self, forKey: .openExternalLinksInDefaultBrowser) ?? true

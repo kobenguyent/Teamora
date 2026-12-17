@@ -39,6 +39,11 @@ final class TeamsBridgeAndSettingsTests: XCTestCase {
         let tweaks = AppearanceTweaks(hideDesktopUpsellBanners: true, compactMode: true, customCSS: ".demo { color: red; }")
         let bootstrap = TeamsBridgeScript.makeBootstrapScript(tweaks: tweaks, keepOnlineEnabled: true)
         XCTAssertTrue(bootstrap.contains("Object.defineProperty(window, 'Notification'"))
+        XCTAssertTrue(bootstrap.contains("NativeNotification.prototype.addEventListener"))
+        XCTAssertTrue(bootstrap.contains("navigator.permissions.query"))
+        XCTAssertTrue(bootstrap.contains("ServiceWorkerRegistration.prototype.showNotification"))
+        XCTAssertTrue(bootstrap.contains("MutationObserver"))
+        XCTAssertTrue(bootstrap.contains("isTopFrame"))
         XCTAssertTrue(bootstrap.contains(TeamsBridgeParser.handlerName))
         XCTAssertTrue(bootstrap.contains("window.__teamoraKeepOnline = true"))
         XCTAssertTrue(bootstrap.contains("get-desktop-app-banner"))
@@ -91,5 +96,166 @@ final class TeamsBridgeAndSettingsTests: XCTestCase {
         XCTAssertEqual(loaded.workspaces.count, 2)
         XCTAssertEqual(loaded.activeWorkspaceID, ws2.id)
         XCTAssertEqual(loaded.settings.githubRepository, "kobenguyent/Teamora")
+        XCTAssertTrue(loaded.settings.fallbackNotificationOnUnreadIncrease)
+    }
+
+    func testLegacySettingsDecodeDefaultsFallbackNotificationOn() throws {
+        let legacyJSON = """
+        {
+          "showDockBadge": true,
+          "notificationSoundEnabled": true
+        }
+        """
+        let decoded = try JSONDecoder().decode(TeamoraSettings.self, from: Data(legacyJSON.utf8))
+        XCTAssertTrue(decoded.fallbackNotificationOnUnreadIncrease)
+    }
+
+    func testUnreadFallbackTrackerSuppressesHydrationAndDuplicates() {
+        var tracker = UnreadFallbackNotificationTracker(
+            hydrationGraceInterval: 10.0,
+            explicitNotificationSuppressionWindow: 5.0
+        )
+        let wsID = UUID()
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+
+        // 1. Initial load hydration (0 -> 5 within 10s grace window) should NOT schedule fallback
+        tracker.markSessionLoaded(workspaceID: wsID, at: t0)
+        XCTAssertNil(
+            tracker.recordUnreadChange(
+                workspaceID: wsID,
+                newCount: 5,
+                isWorkspaceVisiblyFocused: false,
+                at: t0.addingTimeInterval(3)
+            )
+        )
+
+        // 2. After grace period, unread increase while focused should NOT schedule fallback
+        XCTAssertNil(
+            tracker.recordUnreadChange(
+                workspaceID: wsID,
+                newCount: 6,
+                isWorkspaceVisiblyFocused: true,
+                at: t0.addingTimeInterval(30)
+            )
+        )
+
+        // 3. Explicit notification arrives just BEFORE unread increase -> suppress fallback
+        tracker.recordExplicitNotification(workspaceID: wsID, at: t0.addingTimeInterval(60))
+        XCTAssertNil(
+            tracker.recordUnreadChange(
+                workspaceID: wsID,
+                newCount: 7,
+                isWorkspaceVisiblyFocused: false,
+                at: t0.addingTimeInterval(61.5)
+            )
+        )
+
+        // 4. Unread increase followed by explicit notification DURING debounce -> cancels fallback
+        let triggerCancelledByExplicit = tracker.recordUnreadChange(
+            workspaceID: wsID,
+            newCount: 8,
+            isWorkspaceVisiblyFocused: false,
+            at: t0.addingTimeInterval(120)
+        )
+        XCTAssertNotNil(triggerCancelledByExplicit)
+        tracker.recordExplicitNotification(workspaceID: wsID, at: t0.addingTimeInterval(121))
+        XCTAssertNil(
+            tracker.resolvePendingFallback(
+                workspaceID: wsID,
+                workspaceName: "Work Teams",
+                triggerID: triggerCancelledByExplicit!,
+                isWorkspaceVisiblyFocused: false,
+                at: t0.addingTimeInterval(122.5)
+            )
+        )
+
+        // 5. Burst unread increase (8 -> 9 -> 11) in background with NO explicit notification -> coalesces into one alert
+        let tBurst1 = tracker.recordUnreadChange(
+            workspaceID: wsID,
+            newCount: 9,
+            isWorkspaceVisiblyFocused: false,
+            at: t0.addingTimeInterval(180)
+        )
+        let tBurst2 = tracker.recordUnreadChange(
+            workspaceID: wsID,
+            newCount: 11,
+            isWorkspaceVisiblyFocused: false,
+            at: t0.addingTimeInterval(180.8)
+        )
+        XCTAssertNotNil(tBurst1)
+        XCTAssertNotNil(tBurst2)
+        // Stale trigger is ignored
+        XCTAssertNil(
+            tracker.resolvePendingFallback(
+                workspaceID: wsID,
+                workspaceName: "Work Teams",
+                triggerID: tBurst1!,
+                isWorkspaceVisiblyFocused: false,
+                at: t0.addingTimeInterval(182.5)
+            )
+        )
+        // Latest trigger delivers coalesced delta (11 - 8 = 3)
+        let decision = tracker.resolvePendingFallback(
+            workspaceID: wsID,
+            workspaceName: "Work Teams",
+            triggerID: tBurst2!,
+            isWorkspaceVisiblyFocused: false,
+            at: t0.addingTimeInterval(183.3)
+        )
+        XCTAssertEqual(
+            decision,
+            UnreadFallbackDecision(
+                workspaceID: wsID,
+                delta: 3,
+                totalUnread: 11,
+                title: "3 New Teams Messages",
+                body: "You have 11 unread items in Work Teams.",
+                tag: "unread-fallback"
+            )
+        )
+
+        // 6. Unread increases while minimized, then user brings window to front during debounce -> suppressed
+        let tFocusCancel = tracker.recordUnreadChange(
+            workspaceID: wsID,
+            newCount: 12,
+            isWorkspaceVisiblyFocused: false,
+            at: t0.addingTimeInterval(240)
+        )
+        XCTAssertNotNil(tFocusCancel)
+        XCTAssertNil(
+            tracker.resolvePendingFallback(
+                workspaceID: wsID,
+                workspaceName: "Work Teams",
+                triggerID: tFocusCancel!,
+                isWorkspaceVisiblyFocused: true,
+                at: t0.addingTimeInterval(242.5)
+            )
+        )
+
+        // 7. Unread drops back to baseline during debounce (e.g. read on mobile) -> cancelled
+        let tReadElsewhere = tracker.recordUnreadChange(
+            workspaceID: wsID,
+            newCount: 13,
+            isWorkspaceVisiblyFocused: false,
+            at: t0.addingTimeInterval(300)
+        )
+        XCTAssertNotNil(tReadElsewhere)
+        XCTAssertNil(
+            tracker.recordUnreadChange(
+                workspaceID: wsID,
+                newCount: 12,
+                isWorkspaceVisiblyFocused: false,
+                at: t0.addingTimeInterval(301)
+            )
+        )
+        XCTAssertNil(
+            tracker.resolvePendingFallback(
+                workspaceID: wsID,
+                workspaceName: "Work Teams",
+                triggerID: tReadElsewhere!,
+                isWorkspaceVisiblyFocused: false,
+                at: t0.addingTimeInterval(302.5)
+            )
+        )
     }
 }

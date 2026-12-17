@@ -15,10 +15,14 @@ final class TeamoraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
+        if !flag || (mainWindow?.isMiniaturized == true) {
             focusMainWindow()
         }
         return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        appState?.keepAwakeService.endAll()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -62,8 +66,14 @@ final class TeamoraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     func focusMainWindow() {
+        if NSApp.isHidden {
+            NSApp.unhide(nil)
+        }
         NSApp.activate(ignoringOtherApps: true)
         if let win = mainWindow ?? NSApp.windows.first(where: { $0.canBecomeMain && !$0.title.contains("Settings") }) {
+            if win.isMiniaturized {
+                win.deminiaturize(nil)
+            }
             win.makeKeyAndOrderFront(nil)
         }
     }
@@ -71,7 +81,7 @@ final class TeamoraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     private func configureMainWindowSoon() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             guard let self else { return }
-            if let win = NSApp.windows.first(where: { $0.canBecomeMain }) {
+            if let win = NSApp.windows.first(where: { $0.canBecomeMain && !$0.title.contains("Settings") }) {
                 self.mainWindow = win
                 win.delegate = self
                 win.tabbingMode = .disallowed

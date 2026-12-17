@@ -70,12 +70,14 @@ public final class TeamsWebSession: NSObject, ObservableObject {
     public var onCallStateChanged: ((UUID, ActiveCallState) -> Void)?
     public var onNotificationReceived: ((UUID, String, String, String?) -> Void)?
     public var onDownloadUpdated: ((DownloadRecord) -> Void)?
+    public var onSessionLoaded: ((UUID) -> Void)?
 
     private var popoutWindows: [TeamsPopoutWindowController] = []
     private var activeDownloads: [ObjectIdentifier: (record: DownloadRecord, progressObs: NSKeyValueObservation?)] = [:]
     private var progressObservation: NSKeyValueObservation?
     private var loadingObservation: NSKeyValueObservation?
     private var urlObservation: NSKeyValueObservation?
+    private var titleObservation: NSKeyValueObservation?
     private var canGoBackObservation: NSKeyValueObservation?
     private var canGoForwardObservation: NSKeyValueObservation?
 
@@ -179,6 +181,7 @@ public final class TeamsWebSession: NSObject, ObservableObject {
         self.lastError = nil
 
         observeWebView(wv)
+        onSessionLoaded?(workspaceID)
         wv.load(URLRequest(url: workspace.initialURL))
         return wv
     }
@@ -193,6 +196,7 @@ public final class TeamsWebSession: NSObject, ObservableObject {
             wv.navigationDelegate = nil
             wv.uiDelegate = nil
             wv.stopLoading()
+            wv.removeFromSuperview()
         }
         webView = nil
         isLoaded = false
@@ -210,6 +214,7 @@ public final class TeamsWebSession: NSObject, ObservableObject {
             return
         }
         lastError = nil
+        onSessionLoaded?(workspaceID)
         if hard {
             wv.reloadFromOrigin()
         } else {
@@ -284,12 +289,17 @@ public final class TeamsWebSession: NSObject, ObservableObject {
         case .presence(let status):
             presence = status
         case .pageTitle(let title):
-            pageTitle = title
-            let inferredUnread = TeamsBridgeParser.extractUnreadCountFromTitle(title)
-            if inferredUnread != unreadCount {
-                unreadCount = inferredUnread
-                onUnreadChanged?(workspaceID, inferredUnread)
-            }
+            handleObservedTitle(title)
+        }
+    }
+
+    private func handleObservedTitle(_ title: String) {
+        let previousTitleHadUnread = TeamsBridgeParser.extractUnreadCountFromTitle(pageTitle) > 0
+        pageTitle = title
+        let inferredUnread = TeamsBridgeParser.extractUnreadCountFromTitle(title)
+        if (inferredUnread > 0 || previousTitleHadUnread) && inferredUnread != unreadCount {
+            unreadCount = inferredUnread
+            onUnreadChanged?(workspaceID, inferredUnread)
         }
     }
 
@@ -313,6 +323,15 @@ public final class TeamsWebSession: NSObject, ObservableObject {
                 self?.currentURL = url
             }
         }
+        // Native KVO on WKWebView.title catches Teams "(N) ..." unread title updates
+        // immediately even when WebKit throttles JS timers in minimized/occluded windows.
+        titleObservation = wv.observe(\.title, options: [.new]) { [weak self] view, _ in
+            let title = view.title ?? ""
+            Task { @MainActor [weak self] in
+                guard let self, !title.isEmpty else { return }
+                self.handleObservedTitle(title)
+            }
+        }
         canGoBackObservation = wv.observe(\.canGoBack, options: [.new]) { [weak self] view, _ in
             let flag = view.canGoBack
             Task { @MainActor [weak self] in
@@ -331,6 +350,7 @@ public final class TeamsWebSession: NSObject, ObservableObject {
         progressObservation = nil
         loadingObservation = nil
         urlObservation = nil
+        titleObservation = nil
         canGoBackObservation = nil
         canGoForwardObservation = nil
     }
@@ -429,6 +449,7 @@ extension TeamsWebSession: WKNavigationDelegate {
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         lastError = "Web content process restarted automatically."
+        onSessionLoaded?(workspaceID)
         webView.reload()
     }
 }

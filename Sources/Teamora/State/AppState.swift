@@ -3,6 +3,7 @@ import Combine
 import Foundation
 import SwiftUI
 import TeamoraCore
+import WebKit
 
 public enum UpdateUIState: Equatable {
     case idle
@@ -58,6 +59,7 @@ public final class AppState: ObservableObject {
         didSet {
             persist()
             syncMenuBar()
+            syncKeepAwake()
         }
     }
 
@@ -95,6 +97,8 @@ public final class AppState: ObservableObject {
 
     private var isBootstrapping = true
     private var cancellables: Set<AnyCancellable> = []
+    private var unreadFallbackTracker = UnreadFallbackNotificationTracker()
+    private var unreadFallbackTasks: [UUID: Task<Void, Never>] = [:]
 
     public init(storage: TeamoraStorage = TeamoraStorage()) {
         self.storage = storage
@@ -118,6 +122,7 @@ public final class AppState: ObservableObject {
             _ = getOrCreateSession(for: ws)
         }
         ensureActiveSessionLoaded()
+        syncKeepAwake()
 
         Task {
             _ = await notificationManager.requestAuthorization()
@@ -144,6 +149,16 @@ public final class AppState: ObservableObject {
         return sessions.values.first(where: { $0.callState.inCall })
     }
 
+    public var loadedWorkspaceWebViews: [UUID: WKWebView] {
+        var result: [UUID: WKWebView] = [:]
+        for (id, session) in sessions where !session.isSleeping {
+            if let webView = session.webView {
+                result[id] = webView
+            }
+        }
+        return result
+    }
+
     public func getOrCreateSession(for workspace: WorkspaceAccount) -> TeamsWebSession {
         if let existing = sessions[workspace.id] {
             existing.updateWorkspace(workspace)
@@ -155,14 +170,24 @@ public final class AppState: ObservableObject {
         ) { [weak self] in
             self?.settings ?? TeamoraSettings()
         }
-        session.onUnreadChanged = { [weak self] _, _ in
+        session.onSessionLoaded = { [weak self] wsID in
+            self?.unreadFallbackTasks[wsID]?.cancel()
+            self?.unreadFallbackTasks.removeValue(forKey: wsID)
+            self?.unreadFallbackTracker.markSessionLoaded(workspaceID: wsID)
+            self?.syncKeepAwake()
+        }
+        session.onUnreadChanged = { [weak self] wsID, count in
             self?.recalculateUnreadAndCallState()
+            self?.handleUnreadCountChanged(workspaceID: wsID, newCount: count)
         }
         session.onCallStateChanged = { [weak self] _, _ in
             self?.recalculateUnreadAndCallState()
         }
         session.onNotificationReceived = { [weak self] wsID, title, body, tag in
             guard let self, let ws = self.workspaces.first(where: { $0.id == wsID }) else { return }
+            self.unreadFallbackTasks[wsID]?.cancel()
+            self.unreadFallbackTasks.removeValue(forKey: wsID)
+            self.unreadFallbackTracker.recordExplicitNotification(workspaceID: wsID)
             self.notificationManager.deliver(
                 title: title,
                 body: body,
@@ -181,6 +206,7 @@ public final class AppState: ObservableObject {
     public func ensureActiveSessionLoaded() {
         let session = activeSession
         _ = session.ensureLoaded()
+        syncKeepAwake()
         objectWillChange.send()
     }
 
@@ -213,6 +239,9 @@ public final class AppState: ObservableObject {
 
     public func deleteWorkspace(id: UUID) {
         guard workspaces.count > 1 else { return }
+        unreadFallbackTasks[id]?.cancel()
+        unreadFallbackTasks.removeValue(forKey: id)
+        unreadFallbackTracker.markSessionCleared(workspaceID: id)
         sessions[id]?.putToSleep()
         sessions.removeValue(forKey: id)
         workspaces.removeAll { $0.id == id }
@@ -223,6 +252,9 @@ public final class AppState: ObservableObject {
     }
 
     public func putWorkspaceToSleep(id: UUID) {
+        unreadFallbackTasks[id]?.cancel()
+        unreadFallbackTasks.removeValue(forKey: id)
+        unreadFallbackTracker.markSessionCleared(workspaceID: id)
         sessions[id]?.putToSleep()
         recalculateUnreadAndCallState()
         objectWillChange.send()
@@ -233,6 +265,7 @@ public final class AppState: ObservableObject {
         let session = getOrCreateSession(for: ws)
         _ = session.ensureLoaded()
         activeWorkspaceID = id
+        syncKeepAwake()
         objectWillChange.send()
     }
 
@@ -492,6 +525,69 @@ public final class AppState: ObservableObject {
             ? "Teamora active Microsoft Teams call"
             : "Teamora manual Keep Awake enabled"
         keepAwakeService.setActive(shouldStayAwake, reason: reason)
+
+        let hasLoadedNotificationWorkspace = workspaces.contains { ws in
+            ws.notificationsEnabled && (sessions[ws.id]?.isLoaded == true)
+        }
+        keepAwakeService.setBackgroundNotificationsActive(hasLoadedNotificationWorkspace)
+    }
+
+    private func isWorkspaceVisiblyFocused(_ workspaceID: UUID) -> Bool {
+        guard workspaceID == activeWorkspaceID, NSApp.isActive, !NSApp.isHidden else {
+            return false
+        }
+        return NSApp.windows.contains { win in
+            win.isVisible && !win.isMiniaturized && win.isKeyWindow && !win.title.contains("Settings")
+        }
+    }
+
+    private func handleUnreadCountChanged(workspaceID: UUID, newCount: Int) {
+        let isFocused = isWorkspaceVisiblyFocused(workspaceID)
+        let triggerID = unreadFallbackTracker.recordUnreadChange(
+            workspaceID: workspaceID,
+            newCount: newCount,
+            isWorkspaceVisiblyFocused: isFocused
+        )
+        guard let triggerID,
+              settings.fallbackNotificationOnUnreadIncrease,
+              let ws = workspaces.first(where: { $0.id == workspaceID }),
+              ws.notificationsEnabled,
+              !settings.quietHours.isActive() else {
+            return
+        }
+
+        unreadFallbackTasks[workspaceID]?.cancel()
+        unreadFallbackTasks[workspaceID] = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.unreadFallbackTasks.removeValue(forKey: workspaceID)
+            self.fireFallbackNotificationIfNeeded(workspaceID: workspaceID, triggerID: triggerID)
+        }
+    }
+
+    private func fireFallbackNotificationIfNeeded(workspaceID: UUID, triggerID: UUID) {
+        guard settings.fallbackNotificationOnUnreadIncrease,
+              let ws = workspaces.first(where: { $0.id == workspaceID }),
+              ws.notificationsEnabled,
+              !settings.quietHours.isActive() else {
+            return
+        }
+        let isFocused = isWorkspaceVisiblyFocused(workspaceID)
+        guard let decision = unreadFallbackTracker.resolvePendingFallback(
+            workspaceID: workspaceID,
+            workspaceName: ws.name,
+            triggerID: triggerID,
+            isWorkspaceVisiblyFocused: isFocused
+        ) else {
+            return
+        }
+        notificationManager.deliver(
+            title: decision.title,
+            body: decision.body,
+            workspace: ws,
+            tag: decision.tag,
+            settings: settings
+        )
     }
 
     private func applySettingsToSessions(videoBackgroundVersion: Int? = nil) {

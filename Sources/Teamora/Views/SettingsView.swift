@@ -86,6 +86,10 @@ struct SettingsView: View {
         Form {
             Section("macOS Notification Center") {
                 Toggle("Play notification sound", isOn: $appState.settings.notificationSoundEnabled)
+                Toggle("Fallback alert when unread count rises in background", isOn: $appState.settings.fallbackNotificationOnUnreadIncrease)
+                Text("Keeps Teamora awake from App Nap while minimized or in the Dock so Teams messages still notify you (Mac display and idle sleep still work normally).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 HStack {
                     Text("System permission:")
                     Spacer()

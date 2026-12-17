@@ -81,6 +81,12 @@ private struct WorkspaceWebHostView: View {
 
     var body: some View {
         ZStack {
+            TeamsWebViewContainer(
+                loadedWebViews: appState.loadedWorkspaceWebViews,
+                activeWorkspaceID: workspace.id,
+                isActiveWorkspaceSleeping: session.isSleeping
+            )
+
             if session.isSleeping {
                 VStack(spacing: 16) {
                     ZStack {
@@ -104,10 +110,7 @@ private struct WorkspaceWebHostView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(nsColor: .windowBackgroundColor))
-            } else if let webView = session.webView {
-                TeamsWebViewContainer(webView: webView)
-                    .id(workspace.id)
-            } else {
+            } else if session.webView == nil {
                 VStack(spacing: 12) {
                     ProgressView()
                     Text("Starting \(workspace.name)…")
@@ -115,6 +118,7 @@ private struct WorkspaceWebHostView: View {
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(nsColor: .windowBackgroundColor))
                 .onAppear {
                     _ = session.ensureLoaded()
                 }
