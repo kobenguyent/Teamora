@@ -94,6 +94,7 @@ public final class AppState: ObservableObject {
 
     public var onMenuBarStateChanged: (() -> Void)?
     public var onFocusMainWindowRequested: (() -> Void)?
+    public var onTerminateRequested: ((_ forceFallbackForUpdate: Bool) -> Void)?
 
     private var isBootstrapping = true
     private var cancellables: Set<AnyCancellable> = []
@@ -471,6 +472,56 @@ public final class AppState: ObservableObject {
         }
     }
 
+    /// Dismisses all SwiftUI modal sheets and secondary popouts before termination
+    /// so AppKit never blocks `NSApp.terminate(nil)` due to an attached window sheet.
+    public func dismissAllPresentedSheets() {
+        showingCommandPalette = false
+        showingJoinMeetingSheet = false
+        showingDiagnosticsSheet = false
+        showingUpdateSheet = false
+        showingVideoBackgroundSheet = false
+        showingAboutSheet = false
+        showingDownloadsPopover = false
+        editingWorkspace = nil
+        showingAddWorkspaceSheet = false
+        for session in sessions.values {
+            session.closeAllPopouts()
+        }
+    }
+
+    public func requestTerminate(forceFallbackForUpdate: Bool = false) {
+        persist()
+        keepAwakeService.endAll()
+        dismissAllPresentedSheets()
+
+        if let onTerminateRequested {
+            onTerminateRequested(forceFallbackForUpdate)
+            return
+        }
+
+        for win in NSApp.windows {
+            for sheet in win.sheets {
+                win.endSheet(sheet, returnCode: .cancel)
+                sheet.orderOut(nil)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            for win in NSApp.windows {
+                for sheet in win.sheets {
+                    win.endSheet(sheet, returnCode: .cancel)
+                    sheet.orderOut(nil)
+                }
+                win.orderOut(nil)
+            }
+            NSApp.terminate(nil)
+        }
+        if forceFallbackForUpdate {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                exit(0)
+            }
+        }
+    }
+
     /// Launches the detached macOS update helper and closes the current Teamora app cleanly
     /// so the downloaded version can atomically replace the app bundle and relaunch.
     public func installDownloadedUpdateAndQuit() {
@@ -479,10 +530,9 @@ public final class AppState: ObservableObject {
         do {
             updateState = .installing(version: result.release.tagName)
             _ = try UpdateInstaller.launchDetachedInstaller(plan: plan)
-            // Terminate gracefully so the detached updater replaces Teamora.app and relaunches!
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                NSApp.terminate(nil)
-            }
+            // Dismiss attached update sheet first, then terminate cleanly so the detached updater
+            // can atomically replace Teamora.app and relaunch without AppKit blocking quit.
+            requestTerminate(forceFallbackForUpdate: true)
         } catch {
             updateState = .error(error.localizedDescription)
         }

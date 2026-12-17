@@ -10,15 +10,18 @@ public final class MenuBarController: NSObject {
     private weak var appState: AppState?
     private let onShowMainWindow: () -> Void
     private let onOpenSettings: () -> Void
+    private let onQuit: () -> Void
 
     public init(
         appState: AppState,
         onShowMainWindow: @escaping () -> Void,
-        onOpenSettings: @escaping () -> Void
+        onOpenSettings: @escaping () -> Void,
+        onQuit: @escaping () -> Void
     ) {
         self.appState = appState
         self.onShowMainWindow = onShowMainWindow
         self.onOpenSettings = onOpenSettings
+        self.onQuit = onQuit
         super.init()
         refresh()
     }
@@ -250,6 +253,6 @@ public final class MenuBarController: NSObject {
     }
 
     @objc private func handleQuit() {
-        NSApp.terminate(nil)
+        onQuit()
     }
 }

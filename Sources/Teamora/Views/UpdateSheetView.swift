@@ -237,10 +237,16 @@ struct UpdateSheetView: View {
                 Spacer()
                 Button("Hide") { dismiss() }
 
-            case .checking, .installing:
+            case .checking:
                 Spacer()
                 Button("Close") { dismiss() }
-                    .disabled(true)
+
+            case .installing:
+                Spacer()
+                Button("Quit Now") {
+                    appState.requestTerminate(forceFallbackForUpdate: true)
+                }
+                .buttonStyle(.borderedProminent)
 
             case .idle, .upToDate, .error:
                 Button("Check Now") {

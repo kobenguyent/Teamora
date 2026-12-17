@@ -7,6 +7,7 @@ final class TeamoraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     weak var appState: AppState?
     var menuBarController: MenuBarController?
     private weak var mainWindow: NSWindow?
+    private var isTerminating = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -21,7 +22,13 @@ final class TeamoraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         return true
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        prepareForTermination()
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        isTerminating = true
         appState?.keepAwakeService.endAll()
     }
 
@@ -34,6 +41,7 @@ final class TeamoraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if isTerminating { return true }
         guard let appState else { return true }
         if appState.settings.closeWindowToMenuBar && appState.settings.showMenuBarItem {
             sender.orderOut(nil)
@@ -42,10 +50,45 @@ final class TeamoraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         return true
     }
 
+    func prepareForTermination() {
+        isTerminating = true
+        appState?.dismissAllPresentedSheets()
+        appState?.keepAwakeService.endAll()
+        Self.endAllAttachedSheets()
+    }
+
+    func requestCleanQuit(forceFallbackDelay: TimeInterval? = nil) {
+        prepareForTermination()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            Self.endAllAttachedSheets()
+            for win in NSApp.windows {
+                win.orderOut(nil)
+            }
+            NSApp.terminate(nil)
+        }
+        if let forceFallbackDelay {
+            DispatchQueue.main.asyncAfter(deadline: .now() + forceFallbackDelay) {
+                exit(0)
+            }
+        }
+    }
+
+    private static func endAllAttachedSheets() {
+        for win in NSApp.windows {
+            for sheet in win.sheets {
+                win.endSheet(sheet, returnCode: .cancel)
+                sheet.orderOut(nil)
+            }
+        }
+    }
+
     func attach(appState: AppState) {
         self.appState = appState
         appState.onFocusMainWindowRequested = { [weak self] in
             self?.focusMainWindow()
+        }
+        appState.onTerminateRequested = { [weak self] forceFallbackForUpdate in
+            self?.requestCleanQuit(forceFallbackDelay: forceFallbackForUpdate ? 1.0 : nil)
         }
         if menuBarController == nil {
             menuBarController = MenuBarController(
@@ -56,6 +99,9 @@ final class TeamoraAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
                 onOpenSettings: {
                     NSApp.activate(ignoringOtherApps: true)
                     NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                },
+                onQuit: { [weak self] in
+                    self?.requestCleanQuit(forceFallbackDelay: nil)
                 }
             )
             appState.onMenuBarStateChanged = { [weak self] in
