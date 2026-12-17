@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User &amp; Install Guide — Teamora</title>
+  <meta name="description" content="Install Teamora on macOS without an Apple Developer account, set up multi-tenant Microsoft Teams workspaces, configure calls & permissions, and automate releases." />
+  <link rel="icon" type="image/png" href="assets/app-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html">
+        <img src="assets/app-icon.png" alt="Teamora icon" />
+        <span>Teamora</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">Overview</a>
+        <a class="active" href="guide.html">User &amp; Install Guide</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="https://github.com/kobenguyent/Teamora/releases" target="_blank" rel="noopener">Releases</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme">☀️</button>
+        <a class="btn btn-primary btn-sm" href="https://github.com/kobenguyent/Teamora" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="doc-hero">
+    <div class="container">
+      <h1>User &amp; Developer Guide</h1>
+      <p>Everything you need to install Teamora on your MacBook Pro without a paid Apple Developer account, run isolated Teams tenants, and ship automatic GitHub Releases.</p>
+    </div>
+  </section>
+
+  <main class="container doc-layout">
+    <aside class="doc-toc">
+      <h4>On This Page</h4>
+      <ul>
+        <li><a href="#local-install">1. Local Install (No Apple Dev Account)</a></li>
+        <li><a href="#workspaces">2. Multi-Tenant Workspaces</a></li>
+        <li><a href="#calls-permissions">3. Calls, Screen Sharing &amp; Permissions</a></li>
+        <li><a href="#auto-update">4. In-App Auto-Updater</a></li>
+        <li><a href="#auto-release">5. Auto-Release Workflow</a></li>
+        <li><a href="#github-pages">6. Deploy Docs to GitHub Pages</a></li>
+      </ul>
+    </aside>
+
+    <article class="doc-content">
+      <section id="local-install">
+        <h2>1. Installing on Your MacBook Pro (Zero Apple Developer Account)</h2>
+        <p>macOS does <strong>not</strong> require a $99/year Apple Developer Program membership to compile, sign, and run native SwiftUI apps locally on your own MacBook Pro. Teamora supports a 3-tier signing chain inside <code>scripts/package-app.sh</code>:</p>
+        <ol>
+          <li><strong>Developer ID Application</strong> (optional, used only when <code>CODESIGN_IDENTITY</code> is configured in CI).</li>
+          <li><strong>Local Self-Signed Keychain Certificate (<code>Teamora Local Dev</code>)</strong> — created locally in 3 seconds via <code>make cert</code>.</li>
+          <li><strong>Ad-Hoc Signature (<code>codesign --sign -</code>)</strong> — automatic fallback with zero setup required.</li>
+        </ol>
+
+        <div class="callout">
+          <strong>Why run <code>make cert</code> once?</strong><br />
+          Ad-hoc signing works immediately, but macOS generates a different CDHash every time you rebuild, causing Camera, Microphone, and Screen Recording privacy permissions to reset. Running <code>make cert</code> once creates a trusted local self-signed code-signing identity in your Login Keychain so macOS remembers your permissions across every rebuild.
+        </div>
+
+        <div class="code-block">
+<pre># 1. Optional one-time local code-signing cert (free, no Apple Developer account)
+make cert
+
+# 2. Build release binary, assemble Teamora.app, sign, strip quarantine, and install to /Applications
+make install</pre>
+        </div>
+
+        <h3>Installing a Downloaded GitHub Release Artifact</h3>
+        <p>When downloading <code>Teamora-x.y.z-macOS-universal.dmg</code> from GitHub Releases on another Mac, clear the browser quarantine attribute once after dragging <code>Teamora.app</code> into <code>/Applications</code>:</p>
+        <div class="code-block">
+<pre>xattr -cr /Applications/Teamora.app
+open /Applications/Teamora.app</pre>
+        </div>
+      </section>
+
+      <section id="workspaces">
+        <h2>2. Multi-Tenant Workspaces &amp; Memory Saver</h2>
+        <p>Click the <strong>+</strong> button in the left workspace rail (or press <kbd>⇧ ⌘ N</kbd>) to add additional Microsoft Teams accounts:</p>
+        <ul>
+          <li><strong>Work / School (Teams v2)</strong> — <code>https://teams.cloud.microsoft</code></li>
+          <li><strong>Work / School (Classic)</strong> — <code>https://teams.microsoft.com</code></li>
+          <li><strong>Personal</strong> — <code>https://teams.live.com/v2/</code></li>
+          <li><strong>US Gov GCC / GCC High / DoD</strong> or any <strong>Custom Endpoint</strong></li>
+        </ul>
+        <p>Each workspace binds to its own macOS 14+ persistent <code>WKWebsiteDataStore(forIdentifier:)</code>. Cookies, Entra ID tokens, IndexedDB caches, and zoom levels never collide.</p>
+        <p>Right-click any workspace avatar to <strong>Put to Sleep (Free Memory)</strong> when you don't need that tenant active, then click it anytime to wake it right back up with your session intact.</p>
+      </section>
+
+      <section id="calls-permissions">
+        <h2>3. Audio/Video Calls, Screen Sharing &amp; Permissions</h2>
+        <p>Open <strong>Teamora → Camera, Mic &amp; Screen Permissions…</strong> (or click the shield icon in the left rail) to inspect live macOS privacy grants:</p>
+        <ul>
+          <li><strong>Camera &amp; Microphone</strong> — automatically prompted on first call or via the 1-click <em>Allow</em> button.</li>
+          <li><strong>Screen Recording</strong> — grant once in <em>System Settings → Privacy &amp; Security → Screen &amp; System Audio Recording</em> to present windows or displays in meetings.</li>
+          <li><strong>Automatic Keep Awake</strong> — Teamora detects active calls and prevents macOS display sleep automatically while you are in a meeting.</li>
+          <li><strong>Meeting Deep Links</strong> — press <kbd>⇧ ⌘ J</kbd> or click any <code>msteams://</code> link in macOS to jump straight into a meeting inside your selected workspace.</li>
+        </ul>
+      </section>
+
+      <section id="auto-update">
+        <h2>4. In-App GitHub Releases Auto-Updater</h2>
+        <p>Teamora checks <code>https://api.github.com/repos/&lt;owner&gt;/&lt;repo&gt;/releases/latest</code> on launch (configurable in <strong>Settings → Updates</strong>) or manually via <strong>Teamora → Check for Updates…</strong>.</p>
+        <div class="flow-diagram">
+          <span class="flow-node">1. Check GitHub Releases API</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">2. Download Universal .zip</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">3. Verify SHA256SUMS.txt</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">4. Close Running Teamora</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">5. Atomic Swap + Relaunch</span>
+        </div>
+        <p>When you click <strong>Quit &amp; Install Update</strong>, Teamora launches a detached macOS helper script and exits cleanly. The helper waits for the current PID to terminate, extracts the archive, backs up the existing <code>Teamora.app</code> (rolling back automatically if anything fails), swaps in the updated bundle, strips quarantine, and relaunches the new version.</p>
+      </section>
+
+      <section id="auto-release">
+        <h2>5. Auto-Release Workflow (Zero Manual Tagging)</h2>
+        <p>Teamora includes both a <strong>fully automatic GitHub Actions Auto-Release pipeline</strong> and a <strong>1-command local release script</strong> using Conventional Commits:</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Commit Prefix</th><th>SemVer Bump</th><th>Example</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>feat!:</code> or <code>BREAKING CHANGE:</code></td><td><strong>Major</strong> (<code>vX+1.0.0</code>)</td><td><code>feat!: redesign workspace storage schema</code></td></tr>
+              <tr><td><code>feat:</code></td><td><strong>Minor</strong> (<code>vX.Y+1.0</code>)</td><td><code>feat: add screen sharing diagnostics panel</code></td></tr>
+              <tr><td><code>fix:</code> / <code>perf:</code> / <code>refactor:</code></td><td><strong>Patch</strong> (<code>vX.Y.Z+1</code>)</td><td><code>fix: unwrap Outlook Safe Links before routing</code></td></tr>
+              <tr><td><code>docs:</code> / <code>chore:</code> or <code>[skip release]</code></td><td>No release</td><td><code>docs: polish GitHub Pages styling</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Automatic Cloud Release (on Push to <code>main</code>)</h3>
+        <p>Every push to <code>main</code> runs <code>.github/workflows/auto-release.yml</code>, which runs <code>swift test</code>, computes the next SemVer tag, pushes the tag, and triggers <code>release.yml</code> to compile the <strong>Universal macOS binary (<code>arm64</code> + <code>x86_64</code>)</strong> and publish the GitHub Release with <code>.dmg</code>, <code>.zip</code>, and <code>SHA256SUMS.txt</code>.</p>
+
+        <h3>Optional Manual / Local Trigger</h3>
+        <div class="code-block">
+<pre>make release-dry   # Preview next SemVer version &amp; generated release notes
+make release       # Run tests, create annotated tag vX.Y.Z, and push to GitHub</pre>
+        </div>
+      </section>
+
+      <section id="github-pages">
+        <h2>6. Deploying Documentation to GitHub Pages</h2>
+        <p>The workflow <code>.github/workflows/pages.yml</code> deploys the static <code>docs/</code> folder automatically whenever changes land on <code>main</code>:</p>
+        <ol>
+          <li>Push the repository to GitHub (e.g. <code>kobenguyent/Teamora</code>).</li>
+          <li>Open <strong>Settings → Pages → Build and deployment → Source</strong> and choose <strong>GitHub Actions</strong>.</li>
+          <li>Your site publishes live at <code>https://kobenguyent.github.io/Teamora/</code> and automatically fetches your latest GitHub Release download links via the GitHub API!</li>
+        </ol>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>© 2026 Teamora • MIT License</div>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="https://github.com/kobenguyent/Teamora" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js"></script>
+</body>
+</html>

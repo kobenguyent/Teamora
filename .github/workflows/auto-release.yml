@@ -1,0 +1,102 @@
+name: Auto Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "LICENSE"
+      - ".gitignore"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "SemVer bump strategy (auto analyzes Conventional Commits)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+      version:
+        description: "Explicit version override (e.g. 1.2.0 — leave blank to compute automatically)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: teamora-auto-release
+  cancel-in-progress: false
+
+jobs:
+  plan-and-tag:
+    name: Compute Next SemVer & Tag
+    runs-on: macos-15
+    outputs:
+      should_release: ${{ steps.plan.outputs.should_release }}
+      next_tag: ${{ steps.plan.outputs.next_tag }}
+      next_version: ${{ steps.plan.outputs.next_version }}
+      prev_tag: ${{ steps.plan.outputs.prev_tag }}
+      build_number: ${{ steps.plan.outputs.build_number }}
+    steps:
+      - name: Checkout full git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute next release version
+        id: plan
+        env:
+          INPUT_BUMP: ${{ inputs.bump || 'auto' }}
+          INPUT_VERSION: ${{ inputs.version || '' }}
+        run: |
+          chmod +x scripts/next-version.sh
+          if [[ -n "$INPUT_VERSION" ]]; then
+            eval "$(./scripts/next-version.sh --version "$INPUT_VERSION")"
+          else
+            eval "$(./scripts/next-version.sh --bump "$INPUT_BUMP")"
+          fi
+
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "next_tag=${NEXT_TAG}" >> "$GITHUB_OUTPUT"
+          echo "next_version=${NEXT_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prev_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Release decision: should_release=${SHOULD_RELEASE} (${REASON}) -> ${NEXT_TAG}"
+
+      - name: Run unit tests before tagging
+        if: steps.plan.outputs.should_release == 'true'
+        run: swift test --parallel
+
+      - name: Create and push annotated SemVer tag
+        if: steps.plan.outputs.should_release == 'true'
+        env:
+          NEXT_TAG: ${{ steps.plan.outputs.next_tag }}
+        run: |
+          if git rev-parse "$NEXT_TAG" >/dev/null 2>&1; then
+            echo "Tag ${NEXT_TAG} already exists; reusing existing tag."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          NOTES="$(./scripts/next-version.sh --notes)"
+          git tag -a "$NEXT_TAG" -m "Release ${NEXT_TAG}" -m "$NOTES"
+          git push origin "$NEXT_TAG"
+
+  publish-release:
+    name: Build Universal macOS Artifacts & Publish Release
+    needs: plan-and-tag
+    if: needs.plan-and-tag.outputs.should_release == 'true'
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.plan-and-tag.outputs.next_tag }}
+      prev_tag: ${{ needs.plan-and-tag.outputs.prev_tag }}
+    permissions:
+      contents: write
+    secrets: inherit

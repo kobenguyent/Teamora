@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Architecture — Teamora</title>
+  <meta name="description" content="Technical architecture of Teamora: SwiftPM modules, WKWebsiteDataStore isolation, JavaScript-Swift bridge, URL routing policy, and detached atomic self-updater." />
+  <link rel="icon" type="image/png" href="assets/app-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html">
+        <img src="assets/app-icon.png" alt="Teamora icon" />
+        <span>Teamora</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">Overview</a>
+        <a href="guide.html">User &amp; Install Guide</a>
+        <a class="active" href="architecture.html">Architecture</a>
+        <a href="https://github.com/kobenguyent/Teamora/releases" target="_blank" rel="noopener">Releases</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme">☀️</button>
+        <a class="btn btn-primary btn-sm" href="https://github.com/kobenguyent/Teamora" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="doc-hero">
+    <div class="container">
+      <h1>Technical Architecture</h1>
+      <p>How Teamora pairs 100% Microsoft Teams compatibility on Apple's native WebKit engine with testable SwiftPM core modules, AppKit services, and an atomic GitHub Releases self-updater.</p>
+    </div>
+  </section>
+
+  <main class="container doc-layout">
+    <aside class="doc-toc">
+      <h4>Architecture Sections</h4>
+      <ul>
+        <li><a href="#why-webkit">1. Why SwiftUI + WebKit?</a></li>
+        <li><a href="#modules">2. SwiftPM Module Layout</a></li>
+        <li><a href="#isolation">3. Multi-Tenant Isolation</a></li>
+        <li><a href="#js-bridge">4. JS ↔ Swift Native Bridge</a></li>
+        <li><a href="#url-policy">5. SSO &amp; URL Routing Policy</a></li>
+        <li><a href="#updater-design">6. Atomic Self-Updater Design</a></li>
+        <li><a href="#cicd">7. CI/CD &amp; Auto-Release Pipeline</a></li>
+      </ul>
+    </aside>
+
+    <article class="doc-content">
+      <section id="why-webkit">
+        <h2>1. Why Native SwiftUI + AppKit + WebKit?</h2>
+        <p>Microsoft Graph REST APIs intentionally omit Teams real-time WebRTC calling, screen sharing, Loop components, Whiteboard, Copilot, and corporate Conditional Access SSO without tenant-wide IT admin app consent. Conversely, bundling Chromium/Electron duplicates hundreds of megabytes of browser runtime on macOS.</p>
+        <p>Teamora takes the optimal native macOS approach: a pure Swift 5.9+ SwiftUI &amp; AppKit shell running Microsoft Teams v2 on Apple's hardware-accelerated system <strong>WebKit (<code>WKWebView</code>)</strong>, dynamically matching the installed macOS Safari User-Agent and layering native macOS integrations directly on top.</p>
+      </section>
+
+      <section id="modules">
+        <h2>2. SwiftPM Module Layout</h2>
+        <p>Everything builds cleanly via standard <code>swift build</code> and <code>swift test</code> — zero Xcode project merge conflicts and zero third-party package bloat:</p>
+        <div class="code-block">
+<pre>Teamora/
+├── Package.swift
+├── Sources/
+│   ├── TeamoraCore/                 # Pure Swift, 100% unit-testable core library
+│   │   ├── Models/
+│   │   │   ├── WorkspaceModels.swift
+│   │   │   └── AppSettings.swift
+│   │   ├── Teams/
+│   │   │   ├── TeamsURLPolicy.swift # SSO allowlist, SafeLinks unwrapping, msteams:// parser
+│   │   │   └── TeamsBridgeScript.swift
+│   │   └── Updates/
+│   │       ├── SemanticVersion.swift
+│   │       ├── GitHubRelease.swift  # Asset ranking + SHA256SUMS.txt parser
+│   │       ├── UpdateService.swift  # GitHub Releases API + CryptoKit SHA-256 verification
+│   │       └── UpdateInstaller.swift # Detached atomic updater script generator
+│   └── Teamora/                     # Native macOS SwiftUI + AppKit + WebKit executable
+│       ├── TeamoraApp.swift
+│       ├── State/AppState.swift
+│       ├── Services/                # NotificationManager, PermissionService, KeepAwake, MenuBar
+│       ├── Web/                     # TeamsWebSession, TeamsPopoutWindowController, Container
+│       └── Views/                   # Sidebar, TopCommandBar, CommandPalette, UpdateSheet, Settings
+└── Tests/TeamoraCoreTests/          # XCTest suite covering URL policy, bridge, SemVer, updater</pre>
+        </div>
+      </section>
+
+      <section id="isolation">
+        <h2>3. Multi-Tenant Isolation &amp; Memory Saver</h2>
+        <p>Each <code>WorkspaceAccount</code> carries a stable <code>UUID</code> passed into macOS 14's <code>WKWebsiteDataStore(forIdentifier: workspaceID)</code>. Every tenant therefore operates in an isolated storage partition (cookies, localStorage, IndexedDB, Entra ID refresh tokens).</p>
+        <p>When the user selects <strong>Put to Sleep</strong> on an inactive workspace, <code>TeamsWebSession.putToSleep()</code> cleanly closes any pop-out windows, unregisters its script message handler, and releases the <code>WKWebView</code> instance while leaving the persistent <code>WKWebsiteDataStore</code> untouched on disk.</p>
+      </section>
+
+      <section id="js-bridge">
+        <h2>4. JS ↔ Swift Native Bridge</h2>
+        <p><code>TeamsBridgeScript</code> injects a lightweight, idempotent script at <code>.atDocumentStart</code> communicating over a weak-referenced <code>WKScriptMessageHandler</code> named <code>teamoraBridge</code>:</p>
+        <ul>
+          <li><strong>Web Notification Interception</strong> — replaces <code>window.Notification</code> so Teams alerts route through <code>NotificationManager</code> into native <code>UNUserNotificationCenter</code> banners with workspace-targeted click activation and Quiet Hours filtering.</li>
+          <li><strong>Unread &amp; Call Telemetry</strong> — observes document title counters (<code>(N)</code>) and Teams call controls to synchronize Dock badges, Menu Bar counters, toolbar call actions, and automatic <code>KeepAwakeService</code> assertions.</li>
+          <li><strong>Zero-Latency Commands</strong> — dispatches native macOS shortcuts (<kbd>⌘1</kbd>–<kbd>⌘6</kbd>, <kbd>⇧⌘M</kbd>, <kbd>⇧⌘O</kbd>, <kbd>⇧⌘E</kbd>, <kbd>⇧⌘H</kbd>) into the active workspace or popped-out meeting window.</li>
+        </ul>
+      </section>
+
+      <section id="url-policy">
+        <h2>5. SSO, Pop-Out Windows &amp; URL Routing Policy</h2>
+        <p><code>TeamsURLPolicy.classifyNavigation</code> inspects every user navigation and popup request:</p>
+        <ul>
+          <li>Unwraps Microsoft Outlook <code>safelinks.protection.outlook.com</code> wrappers first.</li>
+          <li>Allows Teams endpoints, Entra ID, Okta, Duo, Ping, Auth0, ADFS (<code>sts.*</code> / <code>adfs.*</code> / <code>sso.*</code>), SharePoint, Loop, and Whiteboard inside the app.</li>
+          <li>Spawns native secondary <code>TeamsPopoutWindowController</code> windows sharing the parent <code>WKWebViewConfiguration</code> when Teams pops out meetings, chats, or OAuth windows.</li>
+          <li>Routes external third-party URLs cleanly to the user's default macOS browser via <code>NSWorkspace.shared.open</code>.</li>
+        </ul>
+      </section>
+
+      <section id="updater-design">
+        <h2>6. Detached Atomic Self-Updater Design</h2>
+        <p>Replacing a running macOS <code>.app</code> bundle safely requires decoupling the file swap from the running process:</p>
+        <div class="flow-diagram">
+          <span class="flow-node">CryptoKit SHA-256 Check</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">Spawn Detached Bash Helper</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">NSApp.terminate(nil)</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">Wait PID Exit</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">Backup → Swap → Rollback Guard</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">xattr -cr &amp; open -n</span>
+        </div>
+        <p>If <code>/Applications</code> requires administrator privileges, the helper transparently prompts using macOS's native authorization sheet via <code>osascript ... with administrator privileges</code>. If extraction or copy fails, the previous bundle is automatically restored from backup.</p>
+      </section>
+
+      <section id="cicd">
+        <h2>7. CI/CD &amp; Auto-Release Pipeline</h2>
+        <ul>
+          <li><strong><code>ci.yml</code></strong> — Runs on every PR and push: <code>swift test --parallel</code>, native <code>package-app.sh</code>, <code>codesign --verify</code>, and <code>shasum -c</code>.</li>
+          <li><strong><code>auto-release.yml</code></strong> — Runs on pushes to <code>main</code> (ignoring docs-only edits): computes next SemVer from Conventional Commits via <code>scripts/next-version.sh</code>, verifies tests, tags <code>vX.Y.Z</code>, and directly invokes <code>release.yml</code> via <code>workflow_call</code> (avoiding GitHub Actions' <code>GITHUB_TOKEN</code> tag-trigger limitation!).</li>
+          <li><strong><code>release.yml</code></strong> — Compiles Universal <code>arm64 + x86_64</code> macOS binaries, packages <code>.dmg</code>, <code>.zip</code>, and <code>SHA256SUMS.txt</code>, and publishes the GitHub Release.</li>
+          <li><strong><code>pages.yml</code></strong> — Deploys <code>docs/</code> automatically to GitHub Pages.</li>
+        </ul>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>© 2026 Teamora • MIT License</div>
+      <div class="footer-links">
+        <a href="index.html">Overview</a>
+        <a href="guide.html">Guide</a>
+        <a href="https://github.com/kobenguyent/Teamora" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js"></script>
+</body>
+</html>

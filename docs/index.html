@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teamora — Native macOS Client for Microsoft Teams</title>
+  <meta name="description" content="Teamora is a fast, native SwiftUI + WebKit macOS desktop app for Microsoft Teams with multi-tenant isolation, native Notification Center, Menu Bar call controls, and GitHub Releases auto-updates." />
+  <link rel="icon" type="image/png" href="assets/app-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html">
+        <img src="assets/app-icon.png" alt="Teamora icon" />
+        <span>Teamora</span>
+      </a>
+      <nav class="nav-links">
+        <a class="active" href="index.html">Overview</a>
+        <a href="#features">Features</a>
+        <a href="guide.html">User &amp; Install Guide</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="https://github.com/kobenguyent/Teamora/releases" target="_blank" rel="noopener">Releases</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme">☀️</button>
+        <a class="btn btn-primary btn-sm" href="https://github.com/kobenguyent/Teamora" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow">
+          <span class="dot"></span>
+          <span id="latest-version-pill">Native SwiftUI + WebKit • Universal (Apple Silicon &amp; Intel)</span>
+        </div>
+
+        <h1>
+          Microsoft Teams, crafted like a <span class="gradient-text">true native Mac app</span>.
+        </h1>
+
+        <p class="hero-sub">
+          <strong>Teamora</strong> delivers 100% of Microsoft Teams — calls, screen sharing, SSO, Loop, Copilot, and channels — wrapped in native macOS SwiftUI, multi-tenant isolation, Menu Bar controls, and cryptographic GitHub auto-updates.
+        </p>
+
+        <div class="hero-actions">
+          <a id="latest-dmg-btn" class="btn btn-primary" href="https://github.com/kobenguyent/Teamora/releases/latest">
+            Download for macOS
+          </a>
+          <a class="btn btn-secondary" href="guide.html#local-install">
+            Install Locally (No Apple Dev Account)
+          </a>
+          <a class="btn btn-secondary" href="architecture.html">
+            Explore Architecture
+          </a>
+        </div>
+
+        <div id="latest-release-meta" class="release-meta">
+          <span>macOS 14 Sonoma+</span>
+          <span>•</span>
+          <span>Apple Silicon &amp; Intel Universal</span>
+          <span>•</span>
+          <span>Zero Electron Overhead</span>
+          <span>•</span>
+          <span>SHA-256 Verified Auto-Updates</span>
+        </div>
+
+        <!-- Interactive macOS Window Showcase -->
+        <div class="mac-window" aria-label="Teamora interactive macOS workspace preview">
+          <div class="mac-titlebar">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <div class="traffic-lights">
+                <span class="tl-red"></span>
+                <span class="tl-yellow"></span>
+                <span class="tl-green"></span>
+              </div>
+              <strong id="mock-ws-name" style="font-size:0.86rem;">Acme Engineering</strong>
+              <span class="mac-call-pill">
+                <span class="live-dot"></span>
+                In Call • Mic On • Keep Awake
+              </span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="mac-cmd-pill">⌘K Command Palette</span>
+            </div>
+          </div>
+
+          <div class="mac-body">
+            <div class="mac-rail" title="Click avatars to preview isolated multi-tenant switching">
+              <div class="ws-avatar active" data-ws-preview="work" style="background:linear-gradient(135deg,#5b5fc7,#7c3aed);" title="Work Tenant (⌥⌘1)">
+                AE
+                <span class="ws-badge">3</span>
+              </div>
+              <div class="ws-avatar" data-ws-preview="client" style="background:linear-gradient(135deg,#0d9488,#059669);" title="Client Tenant (⌥⌘2)">
+                CC
+              </div>
+              <div class="ws-avatar" data-ws-preview="personal" style="background:linear-gradient(135deg,#2563eb,#38bdf8);" title="Personal Teams (⌥⌘3)">
+                PT
+              </div>
+            </div>
+
+            <div class="mac-channels">
+              <div class="mac-section-label">Teams &amp; Channels</div>
+              <div class="chat-item selected">
+                <span id="mock-channel-name">#ios-macos-platform</span>
+                <span class="sub">now</span>
+              </div>
+              <div class="chat-item">
+                <span>#design-systems</span>
+                <span class="sub">12m</span>
+              </div>
+              <div class="chat-item">
+                <span>#release-ops</span>
+                <span class="sub">1h</span>
+              </div>
+              <div class="mac-section-label" style="margin-top:18px;">Quick Jump</div>
+              <div class="chat-item"><span>🔔 Activity</span><span class="sub">⌘1</span></div>
+              <div class="chat-item"><span>💬 Chat</span><span class="sub">⌘2</span></div>
+              <div class="chat-item"><span>📅 Calendar</span><span class="sub">⌘4</span></div>
+              <div class="chat-item"><span>📞 Calls</span><span class="sub">⌘5</span></div>
+            </div>
+
+            <div class="mac-canvas">
+              <div>
+                <div class="msg-bubble">
+                  <div class="msg-meta">
+                    <strong id="mock-sender">Sarah Chen</strong>
+                    <span>09:42 AM</span>
+                  </div>
+                  <p id="mock-msg-1" class="msg-text">
+                    Just tested Teamora on macOS — WebRTC screen sharing + native Notification Center banners work cleanly and RAM usage is way down!
+                  </p>
+                </div>
+                <div class="msg-bubble me">
+                  <div class="msg-meta">
+                    <strong>You</strong>
+                    <span>09:43 AM</span>
+                  </div>
+                  <p id="mock-msg-2" class="msg-text">
+                    Switching between our Corp tenant and Client tenant with ⌥⌘2 without getting logged out is a huge quality-of-life win.
+                  </p>
+                </div>
+              </div>
+              <div class="mac-composer">
+                <span>Type a message, drag files, or press ⇧⌘J to join a meeting…</span>
+                <span style="color:#a5b4fc; font-weight:600;">WebKit • Isolated Data Store</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Every Teams feature. Plus native macOS superpowers.</h2>
+          <p>Built with Apple's native SwiftUI, AppKit, and WebKit so corporate SSO, WebRTC meetings, and Teams apps just work — without bloated Chromium wrappers.</p>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-icon">🏢</div>
+            <h3>Isolated Multi-Tenant Workspaces</h3>
+            <p>Each workspace gets its own persistent macOS 14+ <code>WKWebsiteDataStore(forIdentifier:)</code>. Run Work, Client, Personal, and Gov tenants side-by-side with zero sign-out loops.</p>
+          </div>
+          <div class="card">
+            <div class="card-icon">🎥</div>
+            <h3>Full Calls, Video &amp; Screen Sharing</h3>
+            <p>Native camera, microphone, and screen recording integration with live toolbar &amp; Menu Bar call controls (Mute <code>⇧⌘M</code>, Camera <code>⇧⌘O</code>, Raise Hand <code>⇧⌘E</code>, Leave <code>⇧⌘H</code>).</p>
+          </div>
+          <div class="card">
+            <div class="card-icon">🔔</div>
+            <h3>Native Notification Center &amp; Dock Badge</h3>
+            <p>Intercepts Teams web notifications into native macOS banners with click-to-focus workspace routing, real-time Dock badge counts, and configurable Quiet Hours.</p>
+          </div>
+          <div class="card">
+            <div class="card-icon">☕️</div>
+            <h3>Automatic Keep Awake in Meetings</h3>
+            <p>Detects active Teams calls via the JS bridge and automatically asserts <code>idleDisplaySleepDisabled</code> so your MacBook Pro never sleeps during presentations.</p>
+          </div>
+          <div class="card">
+            <div class="card-icon">🌙</div>
+            <h3>Workspace Sleep (Memory Saver)</h3>
+            <p>Right-click any idle tenant to put it to sleep — freeing WebKit memory while preserving your isolated login cookies for instant wake-up later.</p>
+          </div>
+          <div class="card">
+            <div class="card-icon">⌘</div>
+            <h3>Spotlight-Style Command Palette</h3>
+            <p>Press <code>⌘K</code> anywhere to switch tenants, jump to Activity/Chat/Calendar/Calls, join an <code>msteams://</code> link, toggle Focus Mode, or check for updates.</p>
+          </div>
+          <div class="card">
+            <div class="card-icon">🔐</div>
+            <h3>Enterprise SSO &amp; Smart Link Routing</h3>
+            <p>Keeps Entra ID, Okta, Duo, Ping, ADFS, SharePoint, Loop, and Whiteboard inside Teamora (with native pop-out windows), while opening external links in your default browser.</p>
+          </div>
+          <div class="card">
+            <div class="card-icon">🔄</div>
+            <h3>SHA-256 Verified Self-Updater</h3>
+            <p>Checks GitHub Releases automatically, verifies <code>SHA256SUMS.txt</code> via CryptoKit, cleanly closes the running app, atomically swaps <code>Teamora.app</code>, and relaunches.</p>
+          </div>
+          <div class="card">
+            <div class="card-icon">💻</div>
+            <h3>No Apple Developer Account Needed</h3>
+            <p>Includes <code>make cert</code> (local self-signed Keychain cert) and <code>make install</code> to build, sign, strip quarantine, and install directly to <code>/Applications</code>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Install on your MacBook Pro in 60 seconds</h2>
+          <p>Zero paid Apple Developer membership required. Build from source with SwiftPM or download a Universal binary from GitHub Releases.</p>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Option 1 — Local Build &amp; Install (Recommended for Devs)</h3>
+            <p>Creates an optional local Keychain signing certificate once so macOS permanently remembers Camera, Mic &amp; Screen Recording permissions across rebuilds:</p>
+            <div class="code-block">
+<pre>git clone https://github.com/kobenguyent/Teamora.git
+cd Teamora
+make cert      # One-time local self-signed cert (free!)
+make install   # Builds, signs &amp; installs /Applications/Teamora.app</pre>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="guide.html#local-install">Read full local install guide →</a>
+          </div>
+
+          <div class="card">
+            <h3>Option 2 — Download Prebuilt Universal DMG</h3>
+            <p>Download <code>Teamora-x.y.z-macOS-universal.dmg</code> from GitHub Releases, drag <code>Teamora.app</code> into <code>/Applications</code>, and clear Gatekeeper quarantine once:</p>
+            <div class="code-block">
+<pre>xattr -cr /Applications/Teamora.app
+open /Applications/Teamora.app</pre>
+            </div>
+            <p style="margin-top:8px;">After that, Teamora's built-in <strong>Check for Updates…</strong> downloads, verifies SHA-256, closes the app, replaces the bundle, and relaunches automatically.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Essential macOS Keyboard Shortcuts</h2>
+          <p>Engineered for keyboard-first MacBook Pro developers.</p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Action</th>
+                <th>Shortcut</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Open Command Palette</td><td><kbd>⌘ K</kbd></td><td>Fuzzy search workspaces, sections, calls, and actions</td></tr>
+              <tr><td>Jump to Activity / Chat / Teams / Calendar / Calls / Files</td><td><kbd>⌘ 1</kbd> – <kbd>⌘ 6</kbd></td><td>Dispatches straight into Teams' left rail</td></tr>
+              <tr><td>Switch Isolated Workspace</td><td><kbd>⌥ ⌘ 1</kbd> – <kbd>⌥ ⌘ 9</kbd></td><td>Instant zero-logout tenant switching</td></tr>
+              <tr><td>Join Meeting / Deep Link</td><td><kbd>⇧ ⌘ J</kbd></td><td>Auto-detects clipboard Teams URLs or <code>msteams://</code> links</td></tr>
+              <tr><td>Toggle Mute / Camera / Raise Hand / Leave Call</td><td><kbd>⇧ ⌘ M</kbd> / <kbd>O</kbd> / <kbd>E</kbd> / <kbd>H</kbd></td><td>Works on active main window or popped-out meeting window</td></tr>
+              <tr><td>Toggle Focus Mode (Hide Workspace Rail)</td><td><kbd>⇧ ⌘ S</kbd></td><td>Distraction-free full-width Teams canvas</td></tr>
+              <tr><td>Zoom In / Out / Reset</td><td><kbd>⌘ +</kbd> / <kbd>⌘ -</kbd> / <kbd>⌘ 0</kbd></td><td>Saved independently per workspace</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>© 2026 Teamora • MIT License • Independent open-source macOS client for Microsoft Teams.</div>
+      <div class="footer-links">
+        <a href="guide.html">Guide</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="https://github.com/kobenguyent/Teamora" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/kobenguyent/Teamora/releases" target="_blank" rel="noopener">Releases</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="site.js"></script>
+</body>
+</html>

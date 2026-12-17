@@ -1,0 +1,156 @@
+name: Release macOS Universal App
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        type: string
+      prev_tag:
+        description: "Previous release tag for changelog range"
+        required: false
+        default: ""
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag or version to build & release (e.g. v1.0.0)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark GitHub Release as a pre-release"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Universal (Apple Silicon + Intel) & Publish GitHub Release
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Resolve release version metadata
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag || '' }}
+          INPUT_PREV_TAG: ${{ inputs.prev_tag || '' }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if [[ "$TAG" != v* ]]; then
+            TAG="v${TAG}"
+          fi
+          VERSION="${TAG#v}"
+          BUILD_NUMBER="$(git rev-list --count HEAD)"
+          PREV_TAG="$INPUT_PREV_TAG"
+          if [[ -z "$PREV_TAG" ]]; then
+            PREV_TAG="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' "${TAG}^" 2>/dev/null || true)"
+          fi
+
+          IS_PRERELEASE="${{ inputs.prerelease || false }}"
+          if [[ "$VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "prev_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Run test suite
+        run: swift test --parallel
+
+      - name: Build Universal macOS .app, .zip, .dmg & SHA256SUMS.txt
+        env:
+          CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
+        run: |
+          chmod +x scripts/package-app.sh
+          ./scripts/package-app.sh \
+            --version "${{ steps.meta.outputs.version }}" \
+            --build-number "${{ steps.meta.outputs.build_number }}" \
+            --github-repo "${{ github.repository }}" \
+            --arch universal
+
+      - name: Verify artifacts & checksums
+        run: |
+          codesign --verify --deep --strict build/Teamora.app
+          lipo -info build/Teamora.app/Contents/MacOS/Teamora
+          (cd build && shasum -a 256 -c SHA256SUMS.txt)
+
+      - name: Generate release notes
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PREV_TAG: ${{ steps.meta.outputs.prev_tag }}
+        run: |
+          chmod +x scripts/next-version.sh
+          CHANGELOG="$(./scripts/next-version.sh --notes ${PREV_TAG:+--prev-tag "$PREV_TAG"})"
+          CHECKSUMS="$(cat build/SHA256SUMS.txt)"
+
+          cat > build/RELEASE_NOTES.md <<EOF
+          ## Teamora ${TAG} — Native macOS Client for Microsoft Teams
+
+          ${CHANGELOG}
+
+          ---
+
+          ### Downloads (Universal: Apple Silicon & Intel, macOS 14+)
+          - **\`Teamora-${VERSION}-macOS-universal.dmg\`** — Drag-and-drop macOS installer
+          - **\`Teamora-${VERSION}-macOS-universal.zip\`** — Archive used by Teamora's built-in **Auto-Updater**
+          - **\`SHA256SUMS.txt\`** — Cryptographic SHA-256 verification digests
+
+          ### First-Launch Note (No Apple Developer Account / Ad-Hoc Signed)
+          Because Teamora is distributed without a paid Apple Developer notarization certificate, macOS Gatekeeper may flag downloaded builds on first launch. Clear the quarantine flag once in Terminal:
+
+          \`\`\`bash
+          xattr -cr /Applications/Teamora.app
+          \`\`\`
+
+          Or use Teamora's built-in **Check for Updates…** inside the app — once downloaded and SHA-256 verified, Teamora cleanly closes itself, installs the new version, clears quarantine, and relaunches automatically!
+
+          ### SHA-256 Checksums
+          \`\`\`text
+          ${CHECKSUMS}
+          \`\`\`
+          EOF
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          PRERELEASE_FLAG=""
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "build/Teamora-${{ steps.meta.outputs.version }}-macOS-universal.dmg" \
+              "build/Teamora-${{ steps.meta.outputs.version }}-macOS-universal.zip" \
+              "build/SHA256SUMS.txt" \
+              --clobber
+            gh release edit "$TAG" --notes-file build/RELEASE_NOTES.md
+          else
+            gh release create "$TAG" \
+              "build/Teamora-${{ steps.meta.outputs.version }}-macOS-universal.dmg" \
+              "build/Teamora-${{ steps.meta.outputs.version }}-macOS-universal.zip" \
+              "build/SHA256SUMS.txt" \
+              --title "Teamora ${TAG}" \
+              --notes-file build/RELEASE_NOTES.md \
+              $PRERELEASE_FLAG
+          fi
