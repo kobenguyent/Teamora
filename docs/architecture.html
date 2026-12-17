@@ -43,9 +43,10 @@
         <li><a href="#modules">2. SwiftPM Module Layout</a></li>
         <li><a href="#isolation">3. Multi-Tenant Isolation</a></li>
         <li><a href="#js-bridge">4. JS ↔ Swift Native Bridge</a></li>
-        <li><a href="#url-policy">5. SSO &amp; URL Routing Policy</a></li>
-        <li><a href="#updater-design">6. Atomic Self-Updater Design</a></li>
-        <li><a href="#cicd">7. CI/CD &amp; Auto-Release Pipeline</a></li>
+        <li><a href="#video-backgrounds-arch">5. Video Call Background Pipeline</a></li>
+        <li><a href="#url-policy">6. SSO &amp; URL Routing Policy</a></li>
+        <li><a href="#updater-design">7. Atomic Self-Updater Design</a></li>
+        <li><a href="#cicd">8. CI/CD &amp; Auto-Release Pipeline</a></li>
       </ul>
     </aside>
 
@@ -66,10 +67,12 @@
 │   ├── TeamoraCore/                 # Pure Swift, 100% unit-testable core library
 │   │   ├── Models/
 │   │   │   ├── WorkspaceModels.swift
+│   │   │   ├── VideoBackgroundModels.swift # Modes, presets, config & canonical legal disclaimer
 │   │   │   └── AppSettings.swift
 │   │   ├── Teams/
 │   │   │   ├── TeamsURLPolicy.swift # SSO allowlist, SafeLinks unwrapping, msteams:// parser
-│   │   │   └── TeamsBridgeScript.swift
+│   │   │   ├── TeamsBridgeScript.swift
+│   │   │   └── VideoBackgroundBridgeScript.swift # CSP-safe WebRTC getUserMedia hook
 │   │   └── Updates/
 │   │       ├── SemanticVersion.swift
 │   │       ├── GitHubRelease.swift  # Asset ranking + SHA256SUMS.txt parser
@@ -78,9 +81,9 @@
 │   └── Teamora/                     # Native macOS SwiftUI + AppKit + WebKit executable
 │       ├── TeamoraApp.swift
 │       ├── State/AppState.swift
-│       ├── Services/                # NotificationManager, PermissionService, KeepAwake, MenuBar
+│       ├── Services/                # Vision VideoBackgroundEngine, Camera Preview, Notifications, MenuBar
 │       ├── Web/                     # TeamsWebSession, TeamsPopoutWindowController, Container
-│       └── Views/                   # Sidebar, TopCommandBar, CommandPalette, UpdateSheet, Settings
+│       └── Views/                   # VideoBackgroundSheet, AboutSheet, Sidebar, CommandPalette, Settings
 └── Tests/TeamoraCoreTests/          # XCTest suite covering URL policy, bridge, SemVer, updater</pre>
         </div>
       </section>
@@ -101,8 +104,30 @@
         </ul>
       </section>
 
+      <section id="video-backgrounds-arch">
+        <h2>5. Native Apple Vision Video Call Background Pipeline</h2>
+        <p>Microsoft Teams Web restricts browser-side background replacement in WebKit. Teamora solves this natively with zero CDN downloads, zero WASM overhead, and full CSP immunity:</p>
+        <div class="flow-diagram">
+          <span class="flow-node">getUserMedia Hook</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">WKScriptMessageHandlerWithReply</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">Apple Vision Neural Engine</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">1-Channel Mask + Canvas Composite</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-node">captureStream(30) → Teams WebRTC</span>
+        </div>
+        <ul>
+          <li><strong>Zero Screen-Share Interference</strong> — Only wraps camera <code>getUserMedia({ video })</code>; leaves <code>getDisplayMedia</code> and audio-only streams untouched while preserving native camera track metadata (<code>label</code>, <code>getSettings()</code>, <code>stop()</code>).</li>
+          <li><strong>Neural Engine Segmentation</strong> — <code>VideoBackgroundEngine</code> runs a warm <code>VNGeneratePersonSegmentationRequest</code> on a dedicated serial queue with CoreImage edge feathering and strict 1-in-flight backpressure.</li>
+          <li><strong>100% CSP-Safe Assets</strong> — Built-in procedural studio scenes and user-imported custom photos decode via in-memory <code>Blob → createImageBitmap</code> with a raw RGB <code>putImageData</code> fallback, completely bypassing strict page <code>img-src</code> Content-Security-Policy rules.</li>
+          <li><strong>Instant Live Preview &amp; Pop-Out Sync</strong> — <code>VideoBackgroundPreviewController</code> renders live <code>AVCaptureSession</code> frames through the shared Metal <code>CIContext</code>, while config versions broadcast seamlessly to both main workspaces and popped-out Teams meeting windows.</li>
+        </ul>
+      </section>
+
       <section id="url-policy">
-        <h2>5. SSO, Pop-Out Windows &amp; URL Routing Policy</h2>
+        <h2>6. SSO, Pop-Out Windows &amp; URL Routing Policy</h2>
         <p><code>TeamsURLPolicy.classifyNavigation</code> inspects every user navigation and popup request:</p>
         <ul>
           <li>Unwraps Microsoft Outlook <code>safelinks.protection.outlook.com</code> wrappers first.</li>
@@ -113,7 +138,7 @@
       </section>
 
       <section id="updater-design">
-        <h2>6. Detached Atomic Self-Updater Design</h2>
+        <h2>7. Detached Atomic Self-Updater Design</h2>
         <p>Replacing a running macOS <code>.app</code> bundle safely requires decoupling the file swap from the running process:</p>
         <div class="flow-diagram">
           <span class="flow-node">CryptoKit SHA-256 Check</span>
@@ -132,7 +157,7 @@
       </section>
 
       <section id="cicd">
-        <h2>7. CI/CD &amp; Auto-Release Pipeline</h2>
+        <h2>8. CI/CD &amp; Auto-Release Pipeline</h2>
         <ul>
           <li><strong><code>ci.yml</code></strong> — Runs on every PR and push: <code>swift test --parallel</code>, native <code>package-app.sh</code>, <code>codesign --verify</code>, and <code>shasum -c</code>.</li>
           <li><strong><code>auto-release.yml</code></strong> — Runs on pushes to <code>main</code> (ignoring docs-only edits): computes next SemVer from Conventional Commits via <code>scripts/next-version.sh</code>, verifies tests, tags <code>vX.Y.Z</code>, and directly invokes <code>release.yml</code> via <code>workflow_call</code> (avoiding GitHub Actions' <code>GITHUB_TOKEN</code> tag-trigger limitation!).</li>
@@ -144,12 +169,17 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-inner">
-      <div>© 2026 Teamora • MIT License</div>
-      <div class="footer-links">
-        <a href="index.html">Overview</a>
-        <a href="guide.html">Guide</a>
-        <a href="https://github.com/kobenguyent/Teamora" target="_blank" rel="noopener">GitHub</a>
+    <div class="container">
+      <div class="footer-inner">
+        <div>© 2026 Teamora • MIT License • Independent open-source macOS client.</div>
+        <div class="footer-links">
+          <a href="index.html">Overview</a>
+          <a href="guide.html">Guide</a>
+          <a href="https://github.com/kobenguyent/Teamora" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </div>
+      <div class="footer-disclaimer">
+        <strong>Disclaimer:</strong> Teamora is an independent open-source project and is not affiliated with, associated with, authorized, endorsed by, sponsored by, or in any way officially connected with Microsoft Corporation or any of its subsidiaries or affiliates. "Microsoft" and "Microsoft Teams" are registered trademarks of Microsoft Corporation.
       </div>
     </div>
   </footer>

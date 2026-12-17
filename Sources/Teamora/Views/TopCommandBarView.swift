@@ -84,6 +84,16 @@ struct TopCommandBarView: View {
                         .help("Toggle Camera (⇧⌘O)")
 
                         Button {
+                            appState.showingVideoBackgroundSheet = true
+                        } label: {
+                            Image(systemName: "person.and.background.dotted")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(appState.settings.videoBackground.isActive ? TeamoraTheme.brandPrimary : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Video Call Background: \(appState.settings.videoBackground.summaryLabel) (⇧⌘B)")
+
+                        Button {
                             appState.sendCallCommand(.toggleRaiseHand)
                         } label: {
                             Image(systemName: "hand.raised.fill")
@@ -149,6 +159,15 @@ struct TopCommandBarView: View {
                         .background(Capsule().fill(TeamoraTheme.brandGradient))
                     }
                     .buttonStyle(.plain)
+                }
+
+                // Video Call Virtual Background Studio Button
+                ToolbarIconButton(
+                    systemName: "person.and.background.dotted",
+                    help: "Video Call Backgrounds — \(appState.settings.videoBackground.summaryLabel) (⇧⌘B)",
+                    isActive: appState.settings.videoBackground.isActive
+                ) {
+                    appState.showingVideoBackgroundSheet = true
                 }
 
                 // Keep Awake Toggle

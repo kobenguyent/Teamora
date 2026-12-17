@@ -22,8 +22,11 @@ struct SettingsView: View {
 
             advancedTab
                 .tabItem { Label("Advanced", systemImage: "wrench.and.screwdriver") }
+
+            aboutTab
+                .tabItem { Label("About", systemImage: "info.circle") }
         }
-        .frame(width: 560, height: 430)
+        .frame(width: 590, height: 450)
         .onAppear {
             additionalDomainsText = appState.settings.additionalInAppDomains.joined(separator: ", ")
         }
@@ -41,6 +44,19 @@ struct SettingsView: View {
             Section("Meetings & Links") {
                 Toggle("Keep MacBook awake automatically during Teams calls", isOn: $appState.settings.keepAwakeDuringCalls)
                 Toggle("Open external non-Microsoft links in default macOS browser", isOn: $appState.settings.openExternalLinksInDefaultBrowser)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Video Call Virtual Background")
+                        Text("Current effect: \(appState.settings.videoBackground.summaryLabel)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Configure Backgrounds…") {
+                        appState.onFocusMainWindowRequested?()
+                        appState.showingVideoBackgroundSheet = true
+                    }
+                }
             }
 
             Section("Downloads Folder") {
@@ -178,6 +194,43 @@ struct SettingsView: View {
                     appState.showingDiagnosticsSheet = true
                     Task { await appState.refreshPermissions() }
                 }
+            }
+        }
+        .formStyle(.grouped)
+        .padding(8)
+    }
+
+    private var aboutTab: some View {
+        Form {
+            Section("Teamora") {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Teamora v\(appState.currentVersionString) (build \(appState.currentBuildString))")
+                            .font(.headline)
+                        Text("MIT Licensed Open-Source macOS Client")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("About Window…") {
+                        appState.onFocusMainWindowRequested?()
+                        appState.showingAboutSheet = true
+                    }
+                }
+            }
+
+            Section("Independence & Non-Affiliation Disclaimer") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(TeamoraLegalNotice.fullDisclaimer)
+                        .font(.caption)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(TeamoraLegalNotice.trademarkNotice)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 4)
             }
         }
         .formStyle(.grouped)

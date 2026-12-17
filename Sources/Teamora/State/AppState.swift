@@ -42,11 +42,13 @@ public final class AppState: ObservableObject {
     public let permissionService = PermissionService()
     public let keepAwakeService = KeepAwakeService()
     public let updateService = UpdateService()
+    public let videoBackgroundEngine: VideoBackgroundEngine
 
     @Published public var settings: TeamoraSettings {
         didSet {
             persist()
-            applySettingsToSessions()
+            let version = videoBackgroundEngine.updateConfig(settings.videoBackground)
+            applySettingsToSessions(videoBackgroundVersion: version)
             syncDockAndMenuBar()
             syncKeepAwake()
         }
@@ -82,6 +84,8 @@ public final class AppState: ObservableObject {
     @Published public var showingJoinMeetingSheet: Bool = false
     @Published public var showingDiagnosticsSheet: Bool = false
     @Published public var showingUpdateSheet: Bool = false
+    @Published public var showingVideoBackgroundSheet: Bool = false
+    @Published public var showingAboutSheet: Bool = false
     @Published public var showingDownloadsPopover: Bool = false
     @Published public var editingWorkspace: WorkspaceAccount? = nil
     @Published public var showingAddWorkspaceSheet: Bool = false
@@ -95,6 +99,10 @@ public final class AppState: ObservableObject {
     public init(storage: TeamoraStorage = TeamoraStorage()) {
         self.storage = storage
         let loaded = storage.load()
+        self.videoBackgroundEngine = VideoBackgroundEngine(
+            initialConfig: loaded.settings.videoBackground,
+            backgroundsDirectory: storage.backgroundsDirectoryURL
+        )
         self.settings = loaded.settings
         self.workspaces = loaded.workspaces
         self.activeWorkspaceID = loaded.activeWorkspaceID ?? loaded.workspaces.first!.id
@@ -141,7 +149,10 @@ public final class AppState: ObservableObject {
             existing.updateWorkspace(workspace)
             return existing
         }
-        let session = TeamsWebSession(workspace: workspace) { [weak self] in
+        let session = TeamsWebSession(
+            workspace: workspace,
+            videoBackgroundEngine: videoBackgroundEngine
+        ) { [weak self] in
             self?.settings ?? TeamoraSettings()
         }
         session.onUnreadChanged = { [weak self] _, _ in
@@ -240,6 +251,53 @@ public final class AppState: ObservableObject {
     public func sendCallCommand(_ command: TeamsCallCommand) {
         let target = activeCallSession ?? activeSession
         target.sendCallCommand(command)
+    }
+
+    // MARK: - Video Call Virtual Backgrounds
+
+    public func setVideoBackgroundNone() {
+        settings.videoBackground.mode = .none
+    }
+
+    public func setVideoBackgroundBlur(intensity: Double? = nil) {
+        if let intensity {
+            settings.videoBackground.blurIntensity = min(max(intensity, 0.2), 1.0)
+        }
+        settings.videoBackground.mode = .blur
+    }
+
+    public func setVideoBackgroundPreset(_ preset: VideoBackgroundPreset) {
+        settings.videoBackground.preset = preset
+        settings.videoBackground.mode = .preset
+    }
+
+    public func selectCustomVideoBackground(_ item: CustomBackgroundItem) {
+        settings.videoBackground.selectedCustomBackgroundID = item.id
+        settings.videoBackground.mode = .customImage
+    }
+
+    @discardableResult
+    public func importCustomVideoBackground(from url: URL) throws -> CustomBackgroundItem {
+        let item = try videoBackgroundEngine.assetStore.importCustomImage(from: url)
+        var bg = settings.videoBackground
+        bg.customBackgrounds.insert(item, at: 0)
+        bg.selectedCustomBackgroundID = item.id
+        bg.mode = .customImage
+        settings.videoBackground = bg
+        return item
+    }
+
+    public func deleteCustomVideoBackground(_ item: CustomBackgroundItem) {
+        videoBackgroundEngine.assetStore.deleteCustomImage(item)
+        var bg = settings.videoBackground
+        bg.customBackgrounds.removeAll { $0.id == item.id }
+        if bg.selectedCustomBackgroundID == item.id {
+            bg.selectedCustomBackgroundID = bg.customBackgrounds.first?.id
+            if bg.mode == .customImage && bg.selectedCustomBackgroundID == nil {
+                bg.mode = .none
+            }
+        }
+        settings.videoBackground = bg
     }
 
     public func adjustZoom(delta: Double) {
@@ -436,9 +494,12 @@ public final class AppState: ObservableObject {
         keepAwakeService.setActive(shouldStayAwake, reason: reason)
     }
 
-    private func applySettingsToSessions() {
+    private func applySettingsToSessions(videoBackgroundVersion: Int? = nil) {
+        let snap = videoBackgroundEngine.currentSnapshot()
+        let ver = videoBackgroundVersion ?? snap.version
         for session in sessions.values {
             session.applySettings(settings)
+            session.syncVideoBackground(config: snap.config, version: ver)
         }
     }
 

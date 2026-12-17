@@ -95,6 +95,13 @@ struct TeamoraApp: App {
         }
         .defaultSize(width: 1320, height: 860)
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Teamora") {
+                    appDelegate.focusMainWindow()
+                    appState.showingAboutSheet = true
+                }
+            }
+
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
                     Task { await appState.checkForUpdates(userInitiated: true) }
@@ -136,6 +143,12 @@ struct TeamoraApp: App {
                     appState.sendCallCommand(.toggleCamera)
                 }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+
+                Button("Video Call Backgrounds…") {
+                    appDelegate.focusMainWindow()
+                    appState.showingVideoBackgroundSheet = true
+                }
+                .keyboardShortcut("b", modifiers: [.command, .shift])
 
                 Button("Raise / Lower Hand") {
                     appState.sendCallCommand(.toggleRaiseHand)

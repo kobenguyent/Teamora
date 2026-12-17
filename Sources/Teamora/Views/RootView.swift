@@ -63,6 +63,14 @@ struct RootView: View {
             UpdateSheetView()
                 .environmentObject(appState)
         }
+        .sheet(isPresented: $appState.showingVideoBackgroundSheet) {
+            VideoBackgroundSheetView(engine: appState.videoBackgroundEngine)
+                .environmentObject(appState)
+        }
+        .sheet(isPresented: $appState.showingAboutSheet) {
+            AboutSheetView()
+                .environmentObject(appState)
+        }
     }
 }
 

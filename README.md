@@ -8,6 +8,7 @@
     <a href="https://kobenguyent.github.io/Teamora/architecture.html">Architecture</a> •
     <a href="https://github.com/kobenguyent/Teamora/releases">Releases</a>
   </p>
+  <p><sub><em>Independent open-source macOS client — not affiliated with, endorsed by, or sponsored by Microsoft Corporation.</em></sub></p>
 </div>
 
 ---
@@ -20,6 +21,7 @@
 - **Isolated Multi-Tenant Workspaces** — Each account (Work v2, Classic, Personal, GCC, Custom URL) runs in its own macOS 14+ `WKWebsiteDataStore(forIdentifier:)`. Switch tenants instantly with `⌥⌘1`–`⌥⌘9` without getting signed out.
 - **Memory Saver (Workspace Sleep)** — Put idle tenants to sleep to reclaim RAM while preserving persistent login sessions.
 - **Full Calls, Video & Screen Sharing** — Native Camera, Microphone, and Screen Recording permission diagnostics + live toolbar & Menu Bar call controls (`⇧⌘M` Mute, `⇧⌘O` Camera, `⇧⌘E` Raise Hand, `⇧⌘H` Leave).
+- **Live Video Call Virtual Backgrounds (`⇧⌘B`)** — Powered natively by Apple Vision's Neural Engine (`VNGeneratePersonSegmentationRequest`) + Metal CoreImage. Switch live between **Soft/Strong Blur**, **6 Designer Studio Scenes**, or **your own custom photos** (PNG/JPEG/HEIC/WebP) with a real-time native camera preview — zero meeting restart required.
 - **Automatic Keep Awake** — Detects active Teams calls and prevents MacBook display sleep automatically during meetings and screen shares.
 - **Native Notification Center & Dock Badge** — Bridges web notifications into macOS Notification Center with click-to-focus workspace routing, real-time Dock unread badges, and Quiet Hours.
 - **Menu Bar Companion & Command Palette (`⌘K`)** — Quick jump (`⌘1`–`⌘6`), `msteams://` deep link support (`⇧⌘J`), native Downloads manager, Focus Mode (`⇧⌘S`), and custom CSS tweaks.
@@ -80,6 +82,11 @@ make release            # Run tests, tag vX.Y.Z, and push to trigger GitHub Rele
 ## Requirements
 - **macOS 14.0 (Sonoma) or later** (Apple Silicon & Intel Universal)
 - **Swift 5.9+** (for local source builds)
+
+## Disclaimer & Trademark Notice
+**Teamora** is an independent, community-developed open-source macOS application. It is **not affiliated with, associated with, authorized, endorsed by, sponsored by, or in any way officially connected with Microsoft Corporation** or any of its subsidiaries or affiliates.
+
+"Microsoft", "Microsoft Teams", and related product names, icons, and trademarks are registered trademarks or trademarks of Microsoft Corporation. Teamora connects directly to Microsoft's official Teams web application inside Apple's native WebKit engine.
 
 ## License
 MIT © 2026 [kobenguyent](https://github.com/kobenguyent)

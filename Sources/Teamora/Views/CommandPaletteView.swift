@@ -70,6 +70,28 @@ struct CommandPaletteView: View {
             action: { appState.sendCallCommand(.toggleCamera) }
         ))
         items.append(PaletteCommand(
+            title: "Video Call Backgrounds…",
+            subtitle: "Blur, Studio Scenes, or Custom Photo (Current: \(appState.settings.videoBackground.summaryLabel))",
+            icon: "person.and.background.dotted",
+            shortcut: "⇧⌘B",
+            keywords: "background virtual blur camera video studio photo effects",
+            action: { appState.showingVideoBackgroundSheet = true }
+        ))
+        items.append(PaletteCommand(
+            title: appState.settings.videoBackground.mode == .blur ? "Turn Off Video Background" : "Enable Background Blur",
+            subtitle: appState.settings.videoBackground.mode == .blur ? "Restore original camera background" : "Instantly blur your background in video calls",
+            icon: "sparkles",
+            shortcut: "",
+            keywords: "blur background off privacy camera video",
+            action: {
+                if appState.settings.videoBackground.mode == .blur {
+                    appState.setVideoBackgroundNone()
+                } else {
+                    appState.setVideoBackgroundBlur(intensity: 0.65)
+                }
+            }
+        ))
+        items.append(PaletteCommand(
             title: "Raise / Lower Hand",
             subtitle: "Toggle raised hand in active meeting",
             icon: "hand.raised.fill",
@@ -139,6 +161,14 @@ struct CommandPaletteView: View {
             action: {
                 Task { await appState.checkForUpdates(userInitiated: true) }
             }
+        ))
+        items.append(PaletteCommand(
+            title: "About Teamora & Legal Notice",
+            subtitle: "Version info, MIT license & independent client disclaimer",
+            icon: "info.circle.fill",
+            shortcut: "",
+            keywords: "about legal disclaimer microsoft affiliate license version",
+            action: { appState.showingAboutSheet = true }
         ))
 
         return items

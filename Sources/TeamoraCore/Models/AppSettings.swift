@@ -72,6 +72,7 @@ public struct TeamoraSettings: Codable, Equatable, Sendable {
     public var developerInspectorEnabled: Bool
     public var sidebarVisible: Bool
     public var appearanceTweaks: AppearanceTweaks
+    public var videoBackground: VideoBackgroundConfig
 
     public init(
         githubRepository: String = TeamoraSettings.defaultGitHubRepository(),
@@ -90,7 +91,8 @@ public struct TeamoraSettings: Codable, Equatable, Sendable {
         downloadsDirectoryPath: String = TeamoraSettings.defaultDownloadsPath(),
         developerInspectorEnabled: Bool = false,
         sidebarVisible: Bool = true,
-        appearanceTweaks: AppearanceTweaks = AppearanceTweaks()
+        appearanceTweaks: AppearanceTweaks = AppearanceTweaks(),
+        videoBackground: VideoBackgroundConfig = VideoBackgroundConfig()
     ) {
         self.githubRepository = githubRepository
         self.autoCheckUpdates = autoCheckUpdates
@@ -109,6 +111,29 @@ public struct TeamoraSettings: Codable, Equatable, Sendable {
         self.developerInspectorEnabled = developerInspectorEnabled
         self.sidebarVisible = sidebarVisible
         self.appearanceTweaks = appearanceTweaks
+        self.videoBackground = videoBackground
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.githubRepository = try c.decodeIfPresent(String.self, forKey: .githubRepository) ?? TeamoraSettings.defaultGitHubRepository()
+        self.autoCheckUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
+        self.includePrereleases = try c.decodeIfPresent(Bool.self, forKey: .includePrereleases) ?? false
+        self.skippedUpdateVersion = try c.decodeIfPresent(String.self, forKey: .skippedUpdateVersion)
+        self.showMenuBarItem = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarItem) ?? true
+        self.closeWindowToMenuBar = try c.decodeIfPresent(Bool.self, forKey: .closeWindowToMenuBar) ?? true
+        self.showDockBadge = try c.decodeIfPresent(Bool.self, forKey: .showDockBadge) ?? true
+        self.notificationSoundEnabled = try c.decodeIfPresent(Bool.self, forKey: .notificationSoundEnabled) ?? true
+        self.quietHours = try c.decodeIfPresent(QuietHoursConfig.self, forKey: .quietHours) ?? QuietHoursConfig()
+        self.keepAwakeDuringCalls = try c.decodeIfPresent(Bool.self, forKey: .keepAwakeDuringCalls) ?? true
+        self.openExternalLinksInDefaultBrowser = try c.decodeIfPresent(Bool.self, forKey: .openExternalLinksInDefaultBrowser) ?? true
+        self.additionalInAppDomains = try c.decodeIfPresent([String].self, forKey: .additionalInAppDomains) ?? []
+        self.customUserAgent = try c.decodeIfPresent(String.self, forKey: .customUserAgent) ?? ""
+        self.downloadsDirectoryPath = try c.decodeIfPresent(String.self, forKey: .downloadsDirectoryPath) ?? TeamoraSettings.defaultDownloadsPath()
+        self.developerInspectorEnabled = try c.decodeIfPresent(Bool.self, forKey: .developerInspectorEnabled) ?? false
+        self.sidebarVisible = try c.decodeIfPresent(Bool.self, forKey: .sidebarVisible) ?? true
+        self.appearanceTweaks = try c.decodeIfPresent(AppearanceTweaks.self, forKey: .appearanceTweaks) ?? AppearanceTweaks()
+        self.videoBackground = try c.decodeIfPresent(VideoBackgroundConfig.self, forKey: .videoBackground) ?? VideoBackgroundConfig()
     }
 
     public static func defaultGitHubRepository(bundle: Bundle = .main) -> String {
@@ -154,6 +179,7 @@ public struct PersistedAppState: Codable, Equatable, Sendable {
 public final class TeamoraStorage: Sendable {
     public let baseDirectory: URL
     public let stateFileURL: URL
+    public let backgroundsDirectoryURL: URL
 
     public init(baseDirectory: URL? = nil) {
         let dir: URL
@@ -166,6 +192,7 @@ public final class TeamoraStorage: Sendable {
         }
         self.baseDirectory = dir
         self.stateFileURL = dir.appendingPathComponent("state.json", isDirectory: false)
+        self.backgroundsDirectoryURL = dir.appendingPathComponent("Backgrounds", isDirectory: true)
     }
 
     public func load() -> PersistedAppState {

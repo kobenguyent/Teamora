@@ -42,9 +42,10 @@
         <li><a href="#local-install">1. Local Install (No Apple Dev Account)</a></li>
         <li><a href="#workspaces">2. Multi-Tenant Workspaces</a></li>
         <li><a href="#calls-permissions">3. Calls, Screen Sharing &amp; Permissions</a></li>
-        <li><a href="#auto-update">4. In-App Auto-Updater</a></li>
-        <li><a href="#auto-release">5. Auto-Release Workflow</a></li>
-        <li><a href="#github-pages">6. Deploy Docs to GitHub Pages</a></li>
+        <li><a href="#video-backgrounds">4. Video Call Virtual Backgrounds</a></li>
+        <li><a href="#auto-update">5. In-App Auto-Updater</a></li>
+        <li><a href="#auto-release">6. Auto-Release Workflow</a></li>
+        <li><a href="#github-pages">7. Deploy Docs to GitHub Pages</a></li>
       </ul>
     </aside>
 
@@ -103,8 +104,24 @@ open /Applications/Teamora.app</pre>
         </ul>
       </section>
 
+      <section id="video-backgrounds">
+        <h2>4. Video Call Virtual Backgrounds</h2>
+        <p>Click the <strong>Video Backgrounds</strong> button in Teamora's top toolbar, press <kbd>⇧ ⌘ B</kbd>, or choose <strong>Teams → Video Call Backgrounds…</strong> to customize your camera background before or during any Teams video call:</p>
+        <ul>
+          <li><strong>Live Camera Preview</strong> — Test background effects natively in real time before joining a meeting (supports switching between FaceTime HD, Continuity Camera, and external USB webcams).</li>
+          <li><strong>Soft &amp; Strong Background Blur</strong> — Adjustable blur intensity slider with smooth edge feathering powered by Apple's <code>VNGeneratePersonSegmentationRequest</code> Neural Engine model.</li>
+          <li><strong>6 Built-In Studio Scenes</strong> — <em>Warm Studio</em>, <em>Modern Office</em>, <em>Nordic Loft</em>, <em>Midnight Aurora</em>, <em>Emerald Canopy</em>, and <em>Clean Charcoal</em> rendered natively via Metal CoreImage.</li>
+          <li><strong>Custom Background Photos</strong> — Click <strong>Add Photo…</strong> to import PNG, JPEG, HEIC, or WebP images stored locally under <code>~/Library/Application Support/Teamora/Backgrounds/</code>.</li>
+          <li><strong>Zero-Restart Mid-Call Switching</strong> — Changes apply instantaneously to both main-window meetings and popped-out meeting windows without dropping your WebRTC call.</li>
+        </ul>
+        <div class="callout">
+          <strong>macOS Control Center Video Effects</strong><br />
+          On macOS 14 Sonoma and newer, Apple's built-in Control Center Video Effects (Portrait, Studio Light, and Reactions) also work alongside Teamora's virtual backgrounds.
+        </div>
+      </section>
+
       <section id="auto-update">
-        <h2>4. In-App GitHub Releases Auto-Updater</h2>
+        <h2>5. In-App GitHub Releases Auto-Updater</h2>
         <p>Teamora checks <code>https://api.github.com/repos/&lt;owner&gt;/&lt;repo&gt;/releases/latest</code> on launch (configurable in <strong>Settings → Updates</strong>) or manually via <strong>Teamora → Check for Updates…</strong>.</p>
         <div class="flow-diagram">
           <span class="flow-node">1. Check GitHub Releases API</span>
@@ -121,7 +138,7 @@ open /Applications/Teamora.app</pre>
       </section>
 
       <section id="auto-release">
-        <h2>5. Auto-Release Workflow (Zero Manual Tagging)</h2>
+        <h2>6. Auto-Release Workflow (Zero Manual Tagging)</h2>
         <p>Teamora includes both a <strong>fully automatic GitHub Actions Auto-Release pipeline</strong> and a <strong>1-command local release script</strong> using Conventional Commits:</p>
         <div class="table-wrap">
           <table>
@@ -148,7 +165,7 @@ make release       # Run tests, create annotated tag vX.Y.Z, and push to GitHub<
       </section>
 
       <section id="github-pages">
-        <h2>6. Deploying Documentation to GitHub Pages</h2>
+        <h2>7. Deploying Documentation to GitHub Pages</h2>
         <p>The workflow <code>.github/workflows/pages.yml</code> deploys the static <code>docs/</code> folder automatically whenever changes land on <code>main</code>:</p>
         <ol>
           <li>Push the repository to GitHub (e.g. <code>kobenguyent/Teamora</code>).</li>
@@ -160,12 +177,17 @@ make release       # Run tests, create annotated tag vX.Y.Z, and push to GitHub<
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-inner">
-      <div>© 2026 Teamora • MIT License</div>
-      <div class="footer-links">
-        <a href="index.html">Overview</a>
-        <a href="architecture.html">Architecture</a>
-        <a href="https://github.com/kobenguyent/Teamora" target="_blank" rel="noopener">GitHub</a>
+    <div class="container">
+      <div class="footer-inner">
+        <div>© 2026 Teamora • MIT License • Independent open-source macOS client.</div>
+        <div class="footer-links">
+          <a href="index.html">Overview</a>
+          <a href="architecture.html">Architecture</a>
+          <a href="https://github.com/kobenguyent/Teamora" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </div>
+      <div class="footer-disclaimer">
+        <strong>Disclaimer:</strong> Teamora is an independent open-source project and is not affiliated with, associated with, authorized, endorsed by, sponsored by, or in any way officially connected with Microsoft Corporation or any of its subsidiaries or affiliates. "Microsoft" and "Microsoft Teams" are registered trademarks of Microsoft Corporation.
       </div>
     </div>
   </footer>

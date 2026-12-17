@@ -19,6 +19,30 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+private final class WeakVideoScriptMessageHandler: NSObject, WKScriptMessageHandlerWithReply {
+    weak var engine: VideoBackgroundEngine?
+
+    init(engine: VideoBackgroundEngine) {
+        self.engine = engine
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage,
+        replyHandler: @escaping (Any?, String?) -> Void
+    ) {
+        guard let engine else {
+            replyHandler([:], nil)
+            return
+        }
+        engine.handleBridgeRequest(body: message.body) { response in
+            DispatchQueue.main.async {
+                replyHandler(response, nil)
+            }
+        }
+    }
+}
+
 /// Manages the lifecycle of a single isolated Microsoft Teams tenant session (`WKWebView` + persistent
 /// `WKWebsiteDataStore(forIdentifier:)` + JS bridge + pop-out windows + native downloads).
 @MainActor
@@ -41,6 +65,7 @@ public final class TeamsWebSession: NSObject, ObservableObject {
     @Published public private(set) var isSleeping: Bool = false
 
     public var settingsProvider: () -> TeamoraSettings
+    public let videoBackgroundEngine: VideoBackgroundEngine
     public var onUnreadChanged: ((UUID, Int) -> Void)?
     public var onCallStateChanged: ((UUID, ActiveCallState) -> Void)?
     public var onNotificationReceived: ((UUID, String, String, String?) -> Void)?
@@ -56,10 +81,12 @@ public final class TeamsWebSession: NSObject, ObservableObject {
 
     public init(
         workspace: WorkspaceAccount,
+        videoBackgroundEngine: VideoBackgroundEngine,
         settingsProvider: @escaping () -> TeamoraSettings
     ) {
         self.workspaceID = workspace.id
         self.workspace = workspace
+        self.videoBackgroundEngine = videoBackgroundEngine
         self.settingsProvider = settingsProvider
         super.init()
     }
@@ -84,6 +111,16 @@ public final class TeamsWebSession: NSObject, ObservableObject {
         webView.isInspectable = settings.developerInspectorEnabled
         webView.customUserAgent = SafariUserAgentResolver.resolve(customOverride: settings.customUserAgent)
         webView.evaluateJavaScript(TeamsBridgeScript.makeUpdateCSSScript(tweaks: settings.appearanceTweaks))
+        let snap = videoBackgroundEngine.currentSnapshot()
+        syncVideoBackground(config: snap.config, version: snap.version)
+    }
+
+    public func syncVideoBackground(config: VideoBackgroundConfig, version: Int) {
+        let js = VideoBackgroundBridgeScript.makeUpdateConfigScript(config: config, version: version)
+        webView?.evaluateJavaScript(js)
+        for popout in popoutWindows {
+            popout.webView.evaluateJavaScript(js)
+        }
     }
 
     @discardableResult
@@ -107,12 +144,24 @@ public final class TeamsWebSession: NSObject, ObservableObject {
         let weakHandler = WeakScriptMessageHandler(target: self)
         controller.add(weakHandler, name: TeamsBridgeParser.handlerName)
 
+        let weakVideoHandler = WeakVideoScriptMessageHandler(engine: videoBackgroundEngine)
+        controller.addScriptMessageHandler(weakVideoHandler, contentWorld: .page, name: VideoBackgroundBridgeScript.handlerName)
+
         let bootstrapJS = TeamsBridgeScript.makeBootstrapScript(
             tweaks: settings.appearanceTweaks,
             keepOnlineEnabled: workspace.keepOnlineEnabled
         )
         let userScript = WKUserScript(source: bootstrapJS, injectionTime: .atDocumentStart, forMainFrameOnly: false)
         controller.addUserScript(userScript)
+
+        let videoSnap = videoBackgroundEngine.currentSnapshot()
+        let videoBootstrapJS = VideoBackgroundBridgeScript.makeBootstrapScript(
+            initialConfig: videoSnap.config,
+            version: videoSnap.version
+        )
+        let videoScript = WKUserScript(source: videoBootstrapJS, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+        controller.addUserScript(videoScript)
+
         config.userContentController = controller
 
         let wv = WKWebView(frame: .zero, configuration: config)
@@ -140,6 +189,7 @@ public final class TeamsWebSession: NSObject, ObservableObject {
         clearObservations()
         if let wv = webView {
             wv.configuration.userContentController.removeScriptMessageHandler(forName: TeamsBridgeParser.handlerName)
+            wv.configuration.userContentController.removeScriptMessageHandler(forName: VideoBackgroundBridgeScript.handlerName, contentWorld: .page)
             wv.navigationDelegate = nil
             wv.uiDelegate = nil
             wv.stopLoading()
@@ -373,6 +423,8 @@ extension TeamsWebSession: WKNavigationDelegate {
         lastError = nil
         let settings = settingsProvider()
         webView.evaluateJavaScript(TeamsBridgeScript.makeUpdateCSSScript(tweaks: settings.appearanceTweaks))
+        let snap = videoBackgroundEngine.currentSnapshot()
+        webView.evaluateJavaScript(VideoBackgroundBridgeScript.makeUpdateConfigScript(config: snap.config, version: snap.version))
     }
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

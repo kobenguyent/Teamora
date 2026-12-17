@@ -95,6 +95,14 @@ public final class MenuBarController: NSObject {
             camItem.target = self
             menu.addItem(camItem)
 
+            let bgCallItem = NSMenuItem(
+                title: "Video Background (\(appState.settings.videoBackground.summaryLabel))…",
+                action: #selector(handleOpenVideoBackgrounds),
+                keyEquivalent: ""
+            )
+            bgCallItem.target = self
+            menu.addItem(bgCallItem)
+
             let leaveItem = NSMenuItem(title: "Leave Call", action: #selector(handleLeaveCall), keyEquivalent: "")
             leaveItem.target = self
             menu.addItem(leaveItem)
@@ -139,6 +147,14 @@ public final class MenuBarController: NSObject {
         joinItem.target = self
         menu.addItem(joinItem)
 
+        let bgItem = NSMenuItem(
+            title: "Video Call Backgrounds (\(appState.settings.videoBackground.summaryLabel))…",
+            action: #selector(handleOpenVideoBackgrounds),
+            keyEquivalent: ""
+        )
+        bgItem.target = self
+        menu.addItem(bgItem)
+
         let keepAwakeItem = NSMenuItem(title: "Keep Mac Awake", action: #selector(handleToggleKeepAwake), keyEquivalent: "")
         keepAwakeItem.target = self
         keepAwakeItem.state = appState.manualKeepAwake ? .on : .off
@@ -159,6 +175,10 @@ public final class MenuBarController: NSObject {
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(handleOpenSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
+
+        let aboutItem = NSMenuItem(title: "About Teamora…", action: #selector(handleOpenAbout), keyEquivalent: "")
+        aboutItem.target = self
+        menu.addItem(aboutItem)
 
         menu.addItem(.separator())
         let quitItem = NSMenuItem(title: "Quit Teamora", action: #selector(handleQuit), keyEquivalent: "q")
@@ -188,6 +208,16 @@ public final class MenuBarController: NSObject {
     @objc private func handleJoinMeeting() {
         onShowMainWindow()
         appState?.showingJoinMeetingSheet = true
+    }
+
+    @objc private func handleOpenVideoBackgrounds() {
+        onShowMainWindow()
+        appState?.showingVideoBackgroundSheet = true
+    }
+
+    @objc private func handleOpenAbout() {
+        onShowMainWindow()
+        appState?.showingAboutSheet = true
     }
 
     @objc private func handleToggleKeepAwake() {

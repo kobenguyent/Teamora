@@ -114,6 +114,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>MIT License. Teamora is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation.</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
     <key>NSCameraUsageDescription</key>
